@@ -383,6 +383,15 @@ _RX_CARD = re.compile(r"(?<!\d)\d{16,19}(?!\d)")
 # 免得把旁边的手机号、金额和卡号拼成一串而漏掉。
 _RX_GROUPS = re.compile(r"(?<!\d)\d+[Xx]?(?:[ \t-]\d+[Xx]?)+(?!\d)")
 _RX_GROUP = re.compile(r"\d+[Xx]?")
+_CARD_WORDS = ("卡", "账号", "帐号", "账户", "帐户")
+
+
+def _text_card(d, before=""):
+    """文字里的 16～19 位数字算不算卡号：过 Luhn；或 62 开头（银联卡号段）；或紧跟在「卡 / 账号 / 账户」后面。
+    手填、编出来的卡号常常过不了 Luhn，文字里宁可多遮；身份证号、ICCID 不算。"""
+    if not (16 <= len(d) <= 19 and _digits(d)) or is_id_card(d) or is_iccid(d):
+        return False
+    return _luhn(d) or d.startswith("62") or any(w in before[-8:] for w in _CARD_WORDS)
 
 
 def _split_spans(s, kinds):
@@ -400,7 +409,7 @@ def _split_spans(s, kinds):
                     break
                 if j > i and "身份证号" in kinds and len(joined) == 18 and is_id_card(joined):
                     hit = (j, "身份证号")
-                elif j > i and "银行卡号" in kinds and is_bank_card(joined):
+                elif j > i and "银行卡号" in kinds and _text_card(joined, s[:parts[i][0]]):
                     hit = (j, "银行卡号")
             if hit:
                 spans.append((parts[i][0], parts[hit[0]][1], hit[1]))
@@ -438,7 +447,7 @@ def mask_text(s, kinds=EMBED_KINDS):
 
     def _card(m):
         nonlocal n
-        if is_bank_card(m.group(0)):
+        if _text_card(m.group(0), m.string[:m.start()]):
             n += 1
             return _keep_ends(m.group(0), 6, 4)
         return m.group(0)
@@ -473,7 +482,7 @@ def find_kinds(v, kinds=EMBED_KINDS):
     found = set()
     if "身份证号" in kinds and any(is_id_card(m.group(0)) for m in _RX_ID.finditer(s)):
         found.add("身份证号")
-    if "银行卡号" in kinds and any(is_bank_card(m.group(0)) for m in _RX_CARD.finditer(s)):
+    if "银行卡号" in kinds and any(_text_card(m.group(0), s[:m.start()]) for m in _RX_CARD.finditer(s)):
         found.add("银行卡号")
     if "手机号" in kinds and _RX_MOBILE.search(s):
         found.add("手机号")

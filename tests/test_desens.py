@@ -141,8 +141,15 @@ def test_spaced_numbers_are_masked_and_found():
         assert D.find_kinds(s) == set()
     s, n = D.mask_text(f"新号13600001111 {spaced}")                              # 手机号挨着卡号，两个都遮
     assert n == 2 and "13600001111" not in s and D.find_kinds(s) == set()
-    for keep in ("金额 1234 5678", "订单 2026 1203 0001 1111 2222", "电话 0760 8888 6666"):
-        assert D.mask_text(keep) == (keep, 0) and D.find_kinds(keep) == set()      # 过不了校验的不乱遮
+    for keep in ("金额 1234 5678", "订单 2026 1203 0001 1111 2222", "电话 0760 8888 6666",
+                 "订单号 2026120300011112222"):
+        assert D.mask_text(keep) == (keep, 0) and D.find_kinds(keep) == set()      # 像订单号的不乱遮
+    # 手填、编出来的卡号常过不了 Luhn：62 开头或跟在「卡 / 账号」后面的，文字里照样遮、复检照样查
+    for fake in ("旧卡 6222-0000-1111-2222-333", "旧卡 6222000011112222333", "托收账号 4367 4200 1234 5678",
+                 "备注 6217 0000 1111 2222"):
+        assert D.find_kinds(fake) == {"银行卡号"}, fake
+        s, n = D.mask_text(fake)
+        assert n == 1 and D.find_kinds(s) == set(), s
 
 
 def test_from_config():
