@@ -128,6 +128,23 @@ def test_mask_text_and_find_kinds():
     assert n == 1 and "13600001111" in s
 
 
+def test_spaced_numbers_are_masked_and_found():
+    """卡号、证件号中间带空格或连字符（6222 0200 …）也要打码，复检也要查得出。"""
+    spaced = " ".join(CARD1[i:i + 4] for i in range(0, len(CARD1), 4))
+    dashed = spaced.replace(" ", "-")
+    id_sp = f"{ID3[:6]} {ID3[6:14]} {ID3[14:]}"
+    for raw in (spaced, dashed, id_sp):
+        assert D.find_kinds(f"备注：{raw}"), raw                                  # 复检认得出
+        s, n = D.mask_text(f"备注：{raw} 已核实")
+        digits = "".join(ch for ch in s if ch.isdigit())
+        assert n == 1 and "*" in s and len(digits) == 10, s                       # 只留前 6 后 4
+        assert D.find_kinds(s) == set()
+    s, n = D.mask_text(f"新号13600001111 {spaced}")                              # 手机号挨着卡号，两个都遮
+    assert n == 2 and "13600001111" not in s and D.find_kinds(s) == set()
+    for keep in ("金额 1234 5678", "订单 2026 1203 0001 1111 2222", "电话 0760 8888 6666"):
+        assert D.mask_text(keep) == (keep, 0) and D.find_kinds(keep) == set()      # 过不了校验的不乱遮
+
+
 def test_from_config():
     assert D.Job.from_config(None) is None and D.Job.from_config("") is None
     assert D.Job.from_config({"scene": "不存在"}) is None

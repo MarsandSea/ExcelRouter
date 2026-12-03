@@ -378,6 +378,49 @@ def apply_value(v, kind, method, key=b""):
 
 _RX_ID = re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)")
 _RX_CARD = re.compile(r"(?<!\d)\d{16,19}(?!\d)")
+# 带分隔的号码：「6222 0200 1234 5678 903」「440102 19900307 002X」这类，数字段之间隔一个空格或连字符。
+# 先找出一串数字段，再在里面挑连续的几段拼起来校验（卡号 16～19 位过 Luhn、身份证 18 位过校验码），
+# 免得把旁边的手机号、金额和卡号拼成一串而漏掉。
+_RX_GROUPS = re.compile(r"(?<!\d)\d+[Xx]?(?:[ \t-]\d+[Xx]?)+(?!\d)")
+_RX_GROUP = re.compile(r"\d+[Xx]?")
+
+
+def _split_spans(s, kinds):
+    """文字里带分隔符的身份证号、银行卡号的位置：[(起, 止, 类型), ...]，不重叠。"""
+    spans = []
+    for run in _RX_GROUPS.finditer(s):
+        parts = [(m.start() + run.start(), m.end() + run.start(), m.group(0)) for m in _RX_GROUP.finditer(run.group(0))]
+        i = 0
+        while i < len(parts):
+            hit = None
+            joined = ""
+            for j in range(i, len(parts)):
+                joined += parts[j][2]
+                if len(joined) > 19:
+                    break
+                if j > i and "身份证号" in kinds and len(joined) == 18 and is_id_card(joined):
+                    hit = (j, "身份证号")
+                elif j > i and "银行卡号" in kinds and is_bank_card(joined):
+                    hit = (j, "银行卡号")
+            if hit:
+                spans.append((parts[i][0], parts[hit[0]][1], hit[1]))
+                i = hit[0] + 1
+            else:
+                i += 1
+    return spans
+
+
+def _mask_spaced(s, head=6, tail=4):
+    """留前 head 位、后 tail 位数字，中间的数字打星，空格和连字符原样留着。"""
+    total = sum(ch.isdigit() or ch in "Xx" for ch in s)
+    out, k = [], 0
+    for ch in s:
+        if ch.isdigit() or ch in "Xx":
+            out.append(ch if k < head or k >= total - tail else "*")
+            k += 1
+        else:
+            out.append(ch)
+    return "".join(out)
 # 前面紧挨着 +86 / 86 的也算（+8613800001234）
 _RX_MOBILE = re.compile(r"(?:(?<=86)|(?<!\d))(1[3-9]\d)([- ]?)(\d{4})([- ]?)(\d{4})(?!\d)")
 
@@ -405,6 +448,10 @@ def mask_text(s, kinds=EMBED_KINDS):
         n += 1
         return m.group(1) + m.group(2) + "****" + m.group(4) + m.group(5)
 
+    spans = _split_spans(s, kinds)
+    for st, en, _kind in reversed(spans):
+        n += 1
+        s = s[:st] + _mask_spaced(s[st:en]) + s[en:]
     if "身份证号" in kinds:
         s = _RX_ID.sub(_id, s)
     if "银行卡号" in kinds:
@@ -430,6 +477,7 @@ def find_kinds(v, kinds=EMBED_KINDS):
         found.add("银行卡号")
     if "手机号" in kinds and _RX_MOBILE.search(s):
         found.add("手机号")
+    found.update(kind for _st, _en, kind in _split_spans(s, kinds))     # 带空格、连字符的号码也要查出来
     return found
 
 
