@@ -110,6 +110,15 @@ def test_detect_header_with_dates_and_sparse_total(rows, want):
     assert detect_header_row_auto(rows) == want
 
 
+def test_detect_header_with_spaced_numbers_in_first_row():
+    # 第一行数据里的卡号、证件号带空格，不能因此被当成表头（2026-12-03 表格脱敏漏打整列）
+    rows = [["网格", "姓名", "银行卡号", "身份证号", "备注"],
+            ["东区", "王小明", "6222 0200 0000 0000 018", "110101 19800101 001X", "新卡 6222-0000-1111-2222-333"],
+            ["东区", "李小红", "6222000011112222333", "110101198001010010", "旧卡"],
+            ["西区", "张小刚", "6222020000000000018", "442000198512120030", "已回访"]]
+    assert detect_header_row_auto(rows) == 1
+
+
 def test_detect_header_still_skips_blank_row_after_header():
     """表头下面隔一行空行再接数据，照样认得出（原有行为）。"""
     rows = [["工号", "姓名", "部门", "金额"], [None, None, None, None],
