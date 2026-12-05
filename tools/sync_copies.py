@@ -32,7 +32,7 @@ from pathlib import Path
 
 # ---------------------------------------------------------------- 真源
 # 由脚本自身位置推导，跟着仓库走，不写死绝对路径（见文件头说明）
-SRC = str(Path(__file__).resolve().parent / "excelrouter-skill" / "skills" / "excelrouter")
+SRC = str(Path(__file__).resolve().parent.parent / "excelrouter-skill" / "skills" / "excelrouter")
 
 # ---------------------------------------------------------------- 副本清单
 # key      : --only 时用的短名
@@ -194,7 +194,7 @@ def main():
 
     print("\n" + "-" * 62)
     if not args.check and not args.dry_run:
-        print("同步完成。如需上架，再跑：python package_excelrouter.py")
+        print("同步完成。如需上架，再跑：python package_excelrouter.py（在仓库根跑）")
     return rc
 
 

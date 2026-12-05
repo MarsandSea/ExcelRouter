@@ -29,7 +29,7 @@ from pathlib import Path
 HOST = "https://api.skillhub.cn"
 SLUG = "excelrouter"
 RANK_KEYWORDS = ["excel拆分", "表格拆分"]
-CSV_PATH = Path(__file__).resolve().parent / "stats" / "skillhub_history.csv"
+CSV_PATH = Path(__file__).resolve().parent.parent / "stats" / "skillhub_history.csv"
 FIELDS = ["date", "time", "downloads", "installs", "stars", "comments",
           "versions", "latest_version"] + [f"rank_{k}" for k in RANK_KEYWORDS]
 

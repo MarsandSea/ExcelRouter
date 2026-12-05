@@ -30,7 +30,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent  # 仓库根（本脚本在 tools/ 下）
 SKILL_DIR = ROOT / "excelrouter-skill" / "skills" / "excelrouter"
 VENDOR_CORE = SKILL_DIR / "scripts" / "vendor" / "core"
 CORE = ROOT / "core"
@@ -186,7 +186,7 @@ def check_package_hygiene() -> tuple[str, list[str]]:
 
 def check_local_copies() -> tuple[str, list[str]]:
     """⑤ 三个平台扫描目录是否与真源逐字节一致（复用 sync_copies.py 的副本地图）。"""
-    sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:
         import sync_copies  # type: ignore
     except Exception as exc:  # noqa: BLE001
