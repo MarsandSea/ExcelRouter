@@ -3,6 +3,8 @@ name: excelrouter
 slug: excelrouter
 version: "3.2.2"
 displayName: Excel拆分合并、表格拆分汇总、PDF加密分发 — ExcelRouter
+display_name: "Excel拆分汇总、PDF加密分发—ExcelRouter"
+display_name_en: "Excel Split & Merge, PDF Encryption — ExcelRouter"
 author: AbeLin
 license: MIT
 homepage: https://github.com/MarsandSea/ExcelRouter/tree/main/excelrouter-skill
@@ -10,6 +12,7 @@ category: productivity
 summary: "总表交给 AI 说清楚按什么拆，就拆好还给你；收回来的一堆表说一句就合成一张，还能查出谁没交、谁漏填，写好通报。保留原表格式，全程本地处理、数据不上传。"
 description_zh: "总表交给 AI，说清楚「按什么拆」，就拆好还给你 —— 一人一份、一个部门一个文件，一批表也能一次拆完；收回来的一堆表说一句就合成一张，列顺序不同也能对齐，每行标明来自谁；表发下去让大家填的，还能几秒查出谁没交、谁哪一列漏了哪几行，写好可以直接发群的通报。表里的身份证号、手机号、银行卡号还能按用途一句话打码，处理完自动复检。也能按名单给 PDF、Word、Excel 设不同打开密码，PDF 再加专属水印。保留原表格式，全程本地处理、数据不上传。"
 description: "Excel 拆分、汇总、查收一条龙。把总表按任意字段拆成一人一份、一个部门一个文件（工资条、绩效表、花名册），一批表也能一次拆完；把一个文件夹里同一套模板的表或多个 sheet 合成一张，按列名对齐、每行标明来源；表发下去收回来，几秒查出谁没交、谁漏填、谁填错，写好能直接发群的通报。身份证号、手机号、银行卡号能按用途打码，处理完自动复检。也能按名单给 PDF、Word、Excel 设不同打开密码。自动识别表头、保留原格式，全程本地处理、数据不上传。数据透视、分类统计、做图表不属于本技能。"
+description_en: "Split and consolidate Excel sheets with ease. Split a master sheet by any column into per-person or per-department files - payslips, performance sheets, rosters - and batch-split many files at once. Merge same-template workbooks or multiple sheets into one table, aligned by column names with each row's source marked. Check collected forms in seconds - who has not submitted, who left cells blank, who filled wrong - with a ready-to-send notice. Mask ID numbers, phone numbers and bank card numbers by purpose, then re-check automatically. Set different open passwords for PDF, Word and Excel per recipient list, plus personalised PDF watermarks. Headers are detected automatically and original formatting is preserved. Everything runs locally and no data is uploaded. Pivot tables, statistics and charting are not included."
 metadata:
   openclaw:
     emoji: "📊"

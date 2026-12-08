@@ -14,7 +14,9 @@
   1. frontmatter 用 ``---`` 正确包裹；
   2. 值里没有 ASCII「冒号+空格」（YAML 非法，客户端会降级）；
   3. skillhub CLI 必填字段齐全：slug / version / displayName；
-  4. 有 yaml 库时，额外做一次真正的 YAML 解析（与客户端一致）。
+  4. WorkBuddy 开放平台必填：display_name / display_name_en / description_en（网页上传 zip 才要，
+     字段名与 SkillHub 的 displayName 不同，缺一个平台就拒绝解析）；
+  5. 有 yaml 库时，额外做一次真正的 YAML 解析（与客户端一致）。
 
 用法：
     python check_skillmd.py <skill 目录>
@@ -31,6 +33,8 @@ import sys
 from pathlib import Path
 
 REQUIRED_KEYS = ("slug", "version", "displayName")
+# WorkBuddy 开放平台（网页上传 zip）另有一套下划线命名字段，与 SkillHub 的驼峰字段不通用。
+REQUIRED_WORKBUDDY_KEYS = ("display_name", "display_name_en", "description_en")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,127}$")
 _SEMVER_RE = re.compile(r"^\d+\.\d+(\.\d+)?([-+].+)?$")
 # ASCII 冒号 + 空格：YAML 里出现在 plain scalar 中会被判成新的映射键 → 解析失败
@@ -124,6 +128,18 @@ def main() -> int:
     for key in REQUIRED_KEYS:
         if not (meta.get(key) or "").strip():
             errors.append(f"frontmatter 缺 `{key}`：skillhub CLI 会直接拒绝发布")
+    # ②b WorkBuddy 开放平台必填字段 + 长度上限（网页上传时实测拒绝）
+    for key in REQUIRED_WORKBUDDY_KEYS:
+        val = (meta.get(key) or "").strip()
+        if not val:
+            errors.append(f"frontmatter 缺 `{key}`：WorkBuddy 开放平台上传 zip 会拒绝解析")
+            continue
+        limit = {"display_name": 30, "display_name_en": 60}.get(key)
+        if limit and len(val) > limit:
+            errors.append(
+                f"`{key}` 长度 {len(val)} 超过 WorkBuddy 开放平台上限 {limit}（超 {len(val) - limit}）"
+                "——上传会被拒绝。请缩短。"
+            )
     slug = (meta.get("slug") or "").strip()
     if slug and not _SLUG_RE.match(slug):
         errors.append(f"slug 不合法（需 kebab-case，2-128 字符）：{slug!r}")
