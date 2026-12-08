@@ -55,8 +55,9 @@ Word / Excel / PPT 用 `msoffcrypto-tool`（ECMA-376 Agile，AES-256），直接
 ## 两套输出结构的区别
 
 **Excel 拆分**（`run_split`）：
-- `merge_across_files=False`（默认）：`{output_path}/{主取值}/汇总/{原文件名}.xlsx`
-- `merge_across_files=True`：`{output_path}/{主取值}.xlsx`（跨文件合并成一个扁平文件）
+- 单文件输入：`{output_path}/{主取值}_{原文件名}.xlsx`（扁平，2026-12 起带原文件名；更早的内核是 `{主取值}.xlsx`）
+- 目录 + `merge_across_files=False`（默认）：`{output_path}/{主取值}/汇总/{主取值}_{原文件名}.xlsx`
+- 目录 + `merge_across_files=True`：`{output_path}/{主取值}.xlsx`（跨文件合并成一个扁平文件）
 - 到人（`to_person` 开）：额外产出 `{output_path}/{主取值}/到人/{姓名}.xlsx`（同一人跨文件按 sheet 合并）
 - 批量时，每个产出了文件夹的主取值会打 `{主取值}.zip`
 

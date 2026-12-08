@@ -529,7 +529,7 @@ class App(_RootBase):
         self._tpl_btn.pack(side="left", padx=(6, 0))
         self._tpl_btn.pack_forget()      # 仅批量（文件夹、多于 1 个表）时才有意义
 
-        ctk.CTkLabel(card, text="拆分字段的每个取值各生成一个文件：比如按「部门」拆 → 销售部.xlsx、财务部.xlsx…",
+        ctk.CTkLabel(card, text="拆分字段的每个取值各生成一个文件：比如「明细.xlsx」按「部门」拆 → 销售部_明细.xlsx、财务部_明细.xlsx…",
                      font=ctk.CTkFont(size=11), text_color=C_MUTED).grid(
             row=2, column=0, padx=12, pady=(2, 0), sticky="w")
         self._status = ctk.CTkLabel(card, text="", font=ctk.CTkFont(size=11),

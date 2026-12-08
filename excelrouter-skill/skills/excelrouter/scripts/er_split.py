@@ -335,7 +335,10 @@ def main():
         single_file or any(k != "*" for k in person_map) or person_map.get("*") == "auto")
     person_count = 0
     if need_wrapper_person:
-        person_count = person_split(output_path, person_map, log_fn=eprint)
+        from core.utils import safe_filename
+        src_stem = (safe_filename(os.path.splitext(os.path.basename(config["input_path"]))[0], "source")
+                    if single_file else None)            # 和内核拆分时的文件名后缀同一算法
+        person_count = person_split(output_path, person_map, log_fn=eprint, src_stem=src_stem)
 
     # --no-timestamp：把内容提升到 --output 根、删掉时间戳子目录。
     # 上游内核无条件建时间戳目录、且没有这个开关，所以扁平化只能在包装层做。

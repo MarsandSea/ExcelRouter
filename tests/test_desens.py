@@ -178,7 +178,7 @@ def test_split_internal_scene_masks_id_and_card_keeps_phone(tmp_path):
     res, logs = _split(tmp_path, "内部下发")
     s = _summary(logs)
     assert s["groups"] == 2 and s["desens"]["ok"] and s["desens"]["scene"] == "内部下发"
-    text = _flat(os.path.join(res, "东区.xlsx"))
+    text = _flat(os.path.join(res, "东区_清单.xlsx"))
     assert ID1 not in text and ID2 not in text and CARD1 not in text and CARD2 not in text
     assert ID3 not in text                                      # 备注里夹带的证件号也遮了
     assert "13600001111" in text and "13512340001" in text      # 号码照发（外呼要用）
@@ -196,22 +196,22 @@ def test_split_groups_by_real_values_then_masks(tmp_path):
     res, logs = _split(tmp_path, "发群通报", by="客户姓名")
     s = _summary(logs)
     assert s["groups"] == 3 and s["desens"]["ok"]
-    text = _flat(os.path.join(res, "欧阳娜娜.xlsx"))
+    text = _flat(os.path.join(res, "欧阳娜娜_清单.xlsx"))
     assert "欧阳**" in text and "欧阳娜娜" not in text
-    assert "139****5678" in text and "13600001111" not in _flat(os.path.join(res, "张三.xlsx"))
+    assert "139****5678" in text and "13600001111" not in _flat(os.path.join(res, "张三_清单.xlsx"))
     assert "广东省中山市石岐区****" in text
 
 
 def test_split_hidden_column_still_cleared(tmp_path):
     res, logs = _split(tmp_path, "内部下发", book={"hidden_col": "E"})     # 银行卡号列隐藏
     assert _summary(logs)["desens"]["ok"]
-    assert CARD1 not in _flat(os.path.join(res, "东区.xlsx"))
+    assert CARD1 not in _flat(os.path.join(res, "东区_清单.xlsx"))
 
 
 def test_split_without_desens_unchanged(tmp_path):
     res, logs = _split(tmp_path, None)
     assert "desens" not in _summary(logs)
-    assert ID1 in _flat(os.path.join(res, "东区.xlsx"))
+    assert ID1 in _flat(os.path.join(res, "东区_清单.xlsx"))
     assert not os.path.exists(os.path.join(res, D.REPORT_NAME))
 
 

@@ -120,7 +120,7 @@ python scripts/er_inspect.py --input 城区维表.xlsx --column "看管 渠道�
 # 一步：按网格拆 + 网格内按各自人字段拆到人
 python scripts/er_split.py --input 城区维表.xlsx \
     --by 网格 --to-person "结对子维表:1看管人,渠道维表:看管 渠道管理员" --no-zip
-# 产出：拆分结果/{网格}.xlsx（网格汇总）+ 拆分结果/{网格}/到人/{姓名}_{网格}.xlsx
+# 产出：拆分结果/{网格}_城区维表.xlsx（网格汇总）+ 拆分结果/{网格}/到人/{姓名}_{网格}.xlsx
 ```
 
 嫌写映射麻烦，可让程序按关键词自动挑每个 sheet 的人字段：

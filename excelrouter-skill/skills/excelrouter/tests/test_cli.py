@@ -254,6 +254,13 @@ def test_split_blocks_old_results_inside_input(two_books):
     assert rc == 0, stderr
 
 
+def _grid_file(out_dir, group, src_stem):
+    """单文件拆分的分组文件：2026-12 起的内核叫「{分组}_{源文件名}.xlsx」，更早叫「{分组}.xlsx」。
+    vendor/core 只在发版时同步，测试两种都认，免得同步前后有一边红。"""
+    new = os.path.join(out_dir, f"{group}_{src_stem}.xlsx")
+    return new if os.path.exists(new) else os.path.join(out_dir, f"{group}.xlsx")
+
+
 def test_split_makes_one_bundle_zip_listed_first(two_books):
     """「起码打包成一个 ZIP」：单文件拆分原来只有散文件。总包排第一，不含分组 ZIP（防体积翻倍）。"""
     import zipfile
@@ -263,7 +270,7 @@ def test_split_makes_one_bundle_zip_listed_first(two_books):
     bundle = obj["bundle_zip"]
     assert obj["files"][0] == bundle and os.path.basename(bundle).startswith("全部结果_按部门拆分")
     names = zipfile.ZipFile(bundle).namelist()
-    assert sorted(names) == ["技术部.xlsx", "销售部.xlsx"]
+    assert sorted(n.replace("_A.xlsx", ".xlsx") for n in names) == ["技术部.xlsx", "销售部.xlsx"]
     assert "压缩包" in obj["message"]
 
 
@@ -309,7 +316,7 @@ def test_split_hidden_content_default_and_keep(tmp_path):
     rc, obj, stderr = _run("er_split.py", "--input", str(src), "--by", "部门", "--to-person", "姓名",
                            "--output", str(tmp_path / "a"))
     assert rc == 0, stderr
-    out = openpyxl.load_workbook(os.path.join(obj["output_path"], "销售部.xlsx"))
+    out = openpyxl.load_workbook(_grid_file(obj["output_path"], "销售部", "表"))
     assert out.sheetnames == ["Sheet1"]
     assert out.active["D3"].value is None and out.active.column_dimensions["D"].hidden
     person = openpyxl.load_workbook(os.path.join(obj["output_path"], "销售部", "到人", "张三_销售部.xlsx")).active
@@ -318,7 +325,7 @@ def test_split_hidden_content_default_and_keep(tmp_path):
     rc, obj, stderr = _run("er_split.py", "--input", str(src), "--by", "部门", "--keep-hidden",
                            "--output", str(tmp_path / "b"))
     assert rc == 0, stderr
-    out = openpyxl.load_workbook(os.path.join(obj["output_path"], "销售部.xlsx"))
+    out = openpyxl.load_workbook(_grid_file(obj["output_path"], "销售部", "表"))
     assert out.sheetnames == ["Sheet1", "底稿"] and out.active["D3"].value == "北京"
 
 

@@ -829,14 +829,18 @@ def _matches_filter(name, keywords):
 def _summary_key_path(output_root, primary, src_stem, single_file, merge):
     """『汇总』输出键与路径。
 
-    单文件 / merge=True → 扁平 {主取值}.xlsx（跨文件合并到一个）。
+    单文件 → 扁平 {主取值}_{原文件名}.xlsx（2026-12 起带原文件名，与文件夹拆分对齐：
+    拆出来的文件转发出去，收件人光看「南区.xlsx」不知道是哪张表）。
+    文件夹 + merge=True → 扁平 {主取值}.xlsx（跨文件合并到一个，没有单一的原文件名可用）。
     文件夹 + merge=False → {主取值}/汇总/{主取值}_{原文件名}.xlsx（原文件拆分，不合并）。
     文件名带上主取值前缀：同一份源表拆到不同主取值的文件夹里，原本各自都叫
     「{原文件名}.xlsx」，一旦脱离文件夹（比如直接从各文件夹里把文件拖出来一起发）
     就分不清谁是谁，前缀是让文件名本身自带身份。
     """
     p = safe_filename(primary)
-    if single_file or merge:
+    if single_file:
+        return ('汇总', primary), os.path.join(output_root, f"{p}_{src_stem}.xlsx")
+    if merge:
         return ('汇总', primary), os.path.join(output_root, f"{p}.xlsx")
     return ('汇总', primary, src_stem), os.path.join(output_root, p, "汇总", f"{p}_{src_stem}.xlsx")
 

@@ -96,7 +96,7 @@ def _issue(tmp_path, spec=SPEC):
 
 
 def _fill(out, group, dst, values):
-    wb = openpyxl.load_workbook(os.path.join(out, f"{group}.xlsx"))
+    wb = openpyxl.load_workbook(os.path.join(out, f"{group}_九月走访.xlsx"))
     ws = wb.worksheets[0]
     for r, row in enumerate(values, start=2):
         for c, v in enumerate(row, start=3):
@@ -106,7 +106,7 @@ def _fill(out, group, dst, values):
 
 def test_issue_writes_validations_and_record(tmp_path):
     out = _issue(tmp_path)
-    wb = openpyxl.load_workbook(os.path.join(out, "东区.xlsx"))
+    wb = openpyxl.load_workbook(os.path.join(out, "东区_九月走访.xlsx"))
     ws = wb.worksheets[0]
     assert [c.value for c in ws[1]] == ["网格", "客户名称", "走访日期", "走访结果", "户数", "联系电话", "备注"]
     dvs = {str(dv.sqref): dv for dv in ws.data_validations.dataValidation}
@@ -131,7 +131,7 @@ def test_no_brackets_record_unchanged(tmp_path):
     with open(os.path.join(out, collect.RECORD_NAME), encoding="utf-8") as f:
         rec = json.load(f)
     assert "rules" not in rec and "required" not in rec
-    ws = openpyxl.load_workbook(os.path.join(out, "东区.xlsx")).worksheets[0]
+    ws = openpyxl.load_workbook(os.path.join(out, "东区_九月走访.xlsx")).worksheets[0]
     assert not ws.data_validations.dataValidation
     assert ws["C2"].number_format == "General"
 
@@ -139,7 +139,7 @@ def test_no_brackets_record_unchanged(tmp_path):
 def test_long_options_skip_dropdown_but_still_checked(tmp_path):
     opts = "/".join(f"选项{i:03d}很长很长很长" for i in range(30))
     out = _issue(tmp_path, f"走访结果（{opts}）")
-    ws = openpyxl.load_workbook(os.path.join(out, "东区.xlsx")).worksheets[0]
+    ws = openpyxl.load_workbook(os.path.join(out, "东区_九月走访.xlsx")).worksheets[0]
     assert not ws.data_validations.dataValidation
     with open(os.path.join(out, collect.RECORD_NAME), encoding="utf-8") as f:
         assert len(json.load(f)["rules"]["走访结果"]["options"]) == 30

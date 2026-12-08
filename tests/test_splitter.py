@@ -137,8 +137,8 @@ def test_split_dated_sheet_with_sparse_total(tmp_path):
     wb.save(inp)
     logs = []
     res = run_split(_base_cfg(str(inp), str(out), make_zip=False), log_fn=logs.append)
-    assert sorted(f for f in os.listdir(res) if f.endswith(".xlsx")) == ["技术部.xlsx", "销售部.xlsx"], logs
-    ws_out = openpyxl.load_workbook(os.path.join(res, "销售部.xlsx")).active
+    assert sorted(f for f in os.listdir(res) if f.endswith(".xlsx")) == ["技术部_走访.xlsx", "销售部_走访.xlsx"], logs
+    ws_out = openpyxl.load_workbook(os.path.join(res, "销售部_走访.xlsx")).active
     assert [c.value for c in ws_out[1]] == _DATED_HEAD
     assert ws_out.cell(row=2, column=2).value == "张三"
 
@@ -188,13 +188,13 @@ def test_no_merge_keeps_separate(two_books):
 
 def test_single_file_input(two_books):
     inp, _ = two_books
-    # 输入单个文件 -> 扁平输出，无文件夹、无 ZIP
+    # 输入单个文件 -> 扁平输出，无文件夹、无 ZIP；文件名「分组名_原表名」，转发出去也认得出是哪张表
     one = os.path.join(inp, "A.xlsx")
     out = os.path.join(os.path.dirname(inp), "single_out")
     os.makedirs(out, exist_ok=True)
     res = run_split(_base_cfg(one, out), log_fn=lambda m: None)
-    assert _count_rows(os.path.join(res, "销售部.xlsx")) == 3   # A 表销售部 3 行
-    assert _count_rows(os.path.join(res, "技术部.xlsx")) == 1
+    assert _count_rows(os.path.join(res, "销售部_A.xlsx")) == 3   # A 表销售部 3 行
+    assert _count_rows(os.path.join(res, "技术部_A.xlsx")) == 1
     assert not os.path.isdir(os.path.join(res, "销售部"))
     assert not os.path.exists(os.path.join(res, "销售部.zip"))
 
@@ -208,8 +208,8 @@ def test_rerun_same_minute_gets_fresh_dir(two_books):
     second = run_split(_base_cfg(one, out, split_column="城市"), log_fn=lambda m: None)
     assert second != first
     assert sorted(os.listdir(first)) == before          # 第一次的产出原样未被掺入
-    assert os.path.exists(os.path.join(second, "北京.xlsx"))
-    assert not os.path.exists(os.path.join(second, "销售部.xlsx"))
+    assert os.path.exists(os.path.join(second, "北京_A.xlsx"))
+    assert not os.path.exists(os.path.join(second, "销售部_A.xlsx"))
 
 
 # ---------- 格式保留 ----------
@@ -249,7 +249,7 @@ def test_keep_formulas_single_file(tmp_path):
     cfg = _base_cfg(str(inp), str(out), split_column="部门",
                     header_mode="row", header_row=1, keep_formulas=True)
     res = run_split(cfg, log_fn=lambda m: None)
-    wb = openpyxl.load_workbook(os.path.join(res, "销售部.xlsx"))
+    wb = openpyxl.load_workbook(os.path.join(res, "销售部_结算表.xlsx"))
     ws = wb.active
     # 同行公式：安全，平移行号后仍是活公式
     assert ws["D2"].value == "=B2*C2"
@@ -266,7 +266,7 @@ def test_keep_formulas_default_off(tmp_path):
     cfg = _base_cfg(str(inp), str(out), split_column="部门",
                     header_mode="row", header_row=1)   # keep_formulas 不传，走默认 False
     res = run_split(cfg, log_fn=lambda m: None)
-    wb = openpyxl.load_workbook(os.path.join(res, "销售部.xlsx"))
+    wb = openpyxl.load_workbook(os.path.join(res, "销售部_结算表.xlsx"))
     ws = wb.active
     assert not (isinstance(ws["D2"].value, str) and ws["D2"].value.startswith("="))
 
@@ -639,7 +639,7 @@ def test_equals_text_never_becomes_formula(tmp_path, keep, preserve):
     _injection_book(src)
     res = run_split(_cfg_for(src, tmp_path / "out", keep_formulas=keep, preserve_format=preserve),
                     log_fn=lambda m: None)
-    ws = openpyxl.load_workbook(os.path.join(res, "销售部.xlsx")).active
+    ws = openpyxl.load_workbook(os.path.join(res, "销售部_结算.xlsx")).active
     assert (ws["A1"].value, ws["A1"].data_type) == ("=说明：本表按部门拆", "s")
     assert (ws["B3"].value, ws["B3"].data_type) == ("=单价×数量", "s")
     if keep:
@@ -662,8 +662,8 @@ def test_na_like_words_are_real_groups(tmp_path):
     cfg = _cfg_for(src, tmp_path / "out", preserve_format=False)
     assert list_values(str(src), cfg, "部门") == sorted(["NA", "N/A", "null", "销售部"])
     res = run_split(cfg, log_fn=lambda m: None)
-    assert {"NA.xlsx", "N_A.xlsx", "null.xlsx", "销售部.xlsx"} <= set(os.listdir(res))
-    sales = openpyxl.load_workbook(os.path.join(res, "销售部.xlsx")).active
+    assert {"NA_na.xlsx", "N_A_na.xlsx", "null_na.xlsx", "销售部_na.xlsx"} <= set(os.listdir(res))
+    sales = openpyxl.load_workbook(os.path.join(res, "销售部_na.xlsx")).active
     assert sales["C2"].value == "N/A"           # 快速模式下也不再变成空白
 
 
@@ -683,7 +683,7 @@ def test_error_cells_are_not_groups(tmp_path):
     assert list_values(str(src), cfg, "部门") == ["技术部", "销售部"]
     res = run_split(cfg, log_fn=lambda m: None)
     groups = {f for f in os.listdir(res) if f.endswith(".xlsx")} - {"请核对_无归属.xlsx"}
-    assert groups == {"技术部.xlsx", "销售部.xlsx"}
+    assert groups == {"技术部_err.xlsx", "销售部_err.xlsx"}
 
 
 def test_numeric_header_names_read_like_text():
@@ -888,7 +888,7 @@ def test_hidden_content_default(tmp_path):
     _make_hidden_book(src)
     logs = []
     res = run_split(_base_cfg(str(src), str(tmp_path / "out"), make_zip=False), log_fn=logs.append)
-    wb = openpyxl.load_workbook(os.path.join(res, "销售部.xlsx"))
+    wb = openpyxl.load_workbook(os.path.join(res, "销售部_明细.xlsx"))
     assert wb.sheetnames == ["明细"]                                  # 隐藏的「底稿」没发
     ws = wb.active
     assert ws["A1"].value == "2026年10月明细"                         # 跨到可见列的大标题不清
@@ -908,8 +908,8 @@ def test_hidden_split_column_still_groups(tmp_path):
     src = tmp_path / "明细.xlsx"
     _make_hidden_book(src, hide_split=True)
     res = run_split(_base_cfg(str(src), str(tmp_path / "out"), make_zip=False), log_fn=lambda m: None)
-    assert sorted(f for f in os.listdir(res) if f.endswith(".xlsx")) == ["技术部.xlsx", "销售部.xlsx"]
-    ws = openpyxl.load_workbook(os.path.join(res, "技术部.xlsx")).active
+    assert sorted(f for f in os.listdir(res) if f.endswith(".xlsx")) == ["技术部_明细.xlsx", "销售部_明细.xlsx"]
+    ws = openpyxl.load_workbook(os.path.join(res, "技术部_明细.xlsx")).active
     assert ws["B3"].value == "王五" and ws["C3"].value is None and ws.column_dimensions["C"].hidden
 
 
@@ -919,7 +919,7 @@ def test_keep_hidden_sends_everything(tmp_path):
     logs = []
     res = run_split(_base_cfg(str(src), str(tmp_path / "out"), make_zip=False, keep_hidden=True),
                     log_fn=logs.append)
-    wb = openpyxl.load_workbook(os.path.join(res, "销售部.xlsx"))
+    wb = openpyxl.load_workbook(os.path.join(res, "销售部_明细.xlsx"))
     assert wb.sheetnames == ["明细", "底稿"]
     assert all(ws.sheet_state == "visible" for ws in wb.worksheets)
     ws = wb["明细"]
@@ -1032,9 +1032,11 @@ def test_review_file_one_page_per_source_sheet_and_not_zipped(tmp_path):
 
 
 def test_group_named_like_review_file_gets_suffix(tmp_path):
-    src = tmp_path / "a.xlsx"
-    _make_rows_book(src, [["1", "张三", "请核对_无归属", 1], ["2", "李四", None, 2]])
-    res = run_split(_base_cfg(str(src), str(tmp_path / "out"), make_zip=False), log_fn=lambda m: None)
+    # 文件夹合并时分组文件就叫「{分组名}.xlsx」，才会和核对文件撞名（单文件带原表名，撞不上）
+    inp = tmp_path / "in"
+    inp.mkdir()
+    _make_rows_book(inp / "a.xlsx", [["1", "张三", "请核对_无归属", 1], ["2", "李四", None, 2]])
+    res = run_split(_base_cfg(str(inp), str(tmp_path / "out"), make_zip=False), log_fn=lambda m: None)
     names = sorted(f for f in os.listdir(res) if f.endswith(".xlsx"))
     assert names == ["请核对_无归属(2).xlsx", "请核对_无归属.xlsx"]
     ws = openpyxl.load_workbook(os.path.join(res, "请核对_无归属(2).xlsx")).active
@@ -1115,13 +1117,13 @@ def test_validations_follow_rows(tmp_path):
     _dv_book(src)
     logs = []
     res = run_split(_base_cfg(str(src), str(tmp_path / "out"), make_zip=False), log_fn=logs.append)
-    sales = openpyxl.load_workbook(os.path.join(res, "销售部.xlsx"))["明细"]
+    sales = openpyxl.load_workbook(os.path.join(res, "销售部_走访.xlsx"))["明细"]
     assert _dvs(sales) == {
         ("list", '"是,否"'): "C1:C3",                          # 表头格 + 两行数据
         ("list", '"已走访,未走访,待定"'): "D2:D3",              # 引用隐藏「选项」表的，选项直接写进下拉
         ("whole", "0"): "E2:E3",
     }                                                          # 自定义公式那个去掉了
-    tech = openpyxl.load_workbook(os.path.join(res, "技术部.xlsx"))["明细"]
+    tech = openpyxl.load_workbook(os.path.join(res, "技术部_走访.xlsx"))["明细"]
     assert _dvs(tech)[("list", '"是,否"')] == "C1:C2"
     text = "\n".join(logs)
     assert "1 个下拉的选项引用了别处的格子" in text and "1 个数据验证引用了别处的格子" in text

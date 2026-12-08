@@ -163,13 +163,15 @@ def _write_person_file(sheet_entries, out_path):
     dst_wb.save(out_path)
 
 
-def _iter_grid_files(grid_dir):
+def _iter_grid_files(grid_dir, src_stem=None):
     """遍历产出目录，找出每个「网格工作簿」及其「到人」归属目录。
 
     内核在不同输入模式下布局不一样，只 listdir 顶层会漏掉目录输入的结果：
-      单文件输入            → {out}/{网格}.xlsx
+      单文件输入            → {out}/{网格}_{源文件名}.xlsx（2026-12 起的内核；更早是 {out}/{网格}.xlsx）
+      目录输入 merge=True   → {out}/{网格}.xlsx
       目录输入 merge=False  → {out}/{网格}/汇总/{网格}_{源文件名}.xlsx
-    两种情况统一归到 {网格}/到人/ 下。
+    都统一归到 {网格}/到人/ 下。src_stem：单文件输入时的源文件名（已净化），
+    用来从扁平文件名里去掉「_{源文件名}」还原网格名；新旧内核都兼容（旧内核没有这个后缀就不去）。
     """
     for dirpath, dirnames, filenames in os.walk(grid_dir):
         # 不进入上一轮已经产出的「到人」目录，避免自我递归/重复拆分
@@ -185,22 +187,27 @@ def _iter_grid_files(grid_dir):
             if os.path.basename(parent) == "汇总":
                 grid_root = os.path.dirname(parent)          # {out}/{网格}
             else:
-                grid_root = os.path.join(parent, os.path.splitext(fn)[0])  # {out}/{网格}
+                stem = os.path.splitext(fn)[0]
+                tail = f"_{src_stem}" if src_stem else ""
+                if tail and stem.endswith(tail) and len(stem) > len(tail):
+                    stem = stem[:-len(tail)]
+                grid_root = os.path.join(parent, stem)               # {out}/{网格}
             yield full, grid_root
 
 
-def person_split(grid_dir, person_map, log_fn=None):
+def person_split(grid_dir, person_map, log_fn=None, src_stem=None):
     """对 vendor 产出的结果做「到人」拆分：每个网格目录下生成 {网格}/到人/{人}_{网格}.xlsx。
 
     同一网格下的多个源文件（目录输入时很常见）会合并到同一个人的文件里，
     而不是一个源文件一份。返回写入的「到人」文件数。
+    src_stem：单文件输入时传源文件名（和内核一样用 safe_filename 净化过），见 _iter_grid_files。
     """
     if not person_map:
         return 0
 
     # 先按网格归堆，跨源文件合并才有依据
     groups = {}
-    for path, grid_root in _iter_grid_files(grid_dir):
+    for path, grid_root in _iter_grid_files(grid_dir, src_stem):
         groups.setdefault(grid_root, []).append(path)
 
     count = 0

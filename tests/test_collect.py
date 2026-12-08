@@ -315,7 +315,7 @@ def test_split_issue_then_collect_round_trip(tmp_path):
     assert '"issued": true' in next(m for m in logs if m.startswith("[SUMMARY]"))
     for name in (collect.RECORD_NAME, collect.SEND_LIST_NAME, collect.ISSUE_NOTE_NAME):
         assert os.path.exists(os.path.join(out, name))
-    wb = openpyxl.load_workbook(os.path.join(out, "东区.xlsx"))
+    wb = openpyxl.load_workbook(os.path.join(out, "东区_九月走访.xlsx"))
     ws = wb.worksheets[0]
     assert ws.protection.sheet
     assert [c.value for c in ws[1]] == ["网格", "客户名称", "客户经理", "走访日期", "走访结果"]   # 缺的列加在最后
@@ -334,7 +334,7 @@ def test_split_issue_then_collect_round_trip(tmp_path):
     back.mkdir()
 
     def fill_back(group, dst, edit=None):
-        b = openpyxl.load_workbook(os.path.join(out, f"{group}.xlsx"))
+        b = openpyxl.load_workbook(os.path.join(out, f"{group}_九月走访.xlsx"))
         s = b.worksheets[0]
         for r in range(2, s.max_row + 1):
             s.cell(row=r, column=4).value = "10-01"
@@ -367,7 +367,7 @@ def test_renamed_without_guide_sheet_is_still_claimed(tmp_path):
     back = tmp_path / "回收"
     back.mkdir()
     for group, dst in (("东区", "新建 XLSX 工作表.xlsx"), ("西区", "已填好.xlsx")):
-        s = openpyxl.load_workbook(os.path.join(out, f"{group}.xlsx")).worksheets[0]
+        s = openpyxl.load_workbook(os.path.join(out, f"{group}_九月走访.xlsx")).worksheets[0]
         data = [[c.value for c in r] for r in s.iter_rows()]
         nb = openpyxl.Workbook()                      # 贴进一张新表：没有「填报说明」、没有保护
         nb.active.append(data[0][:4])

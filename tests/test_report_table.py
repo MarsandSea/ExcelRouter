@@ -55,7 +55,10 @@ def _split(src, out, **opts):
         if "请核对" in f:
             continue
         ws = openpyxl.load_workbook(f).active
-        books[os.path.splitext(os.path.basename(f))[0]] = (
+        name = os.path.splitext(os.path.basename(f))[0]
+        if os.path.isfile(src):                    # 单文件拆分：文件名是「分组名_原表名」
+            name = name.removesuffix("_" + os.path.splitext(os.path.basename(src))[0])
+        books[name] = (
             ws, [[c.value for c in row] for row in ws.iter_rows(min_row=3)])
     return books, "\n".join(logs)
 
@@ -203,7 +206,7 @@ def test_no_seq_name_no_renumber(tmp_path):
     wb.save(src)
     assert report_hints(str(src), {}) == {"seq_column": "", "total_rows": 0}
     books, _ = _split(src, tmp_path / "out", renumber_seq=True, group_totals=True)
-    wsb = openpyxl.load_workbook(next(iter(glob.glob(str(tmp_path / "out" / "*" / "城区.xlsx"))))).active
+    wsb = openpyxl.load_workbook(next(iter(glob.glob(str(tmp_path / "out" / "*" / "城区_通报.xlsx"))))).active
     assert [r[0] for r in wsb.iter_rows(min_row=2, values_only=True)] == [r[0] for r in body if r[1] == "城区"]
 
 
