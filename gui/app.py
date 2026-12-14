@@ -7,7 +7,7 @@ ExcelRouter - 图形界面
   ② 按哪个字段拆分：拆分字段下拉（扫描后按关键词智能预选）＋批量选项
      （仅文件夹显示：每组 ZIP / 同时拆到人）；
   ③ 开始拆分：输出目录＋主按钮＋进度＋状态行，固定在窗口底部随时可达。
-  「▸ 高级设置」折叠在步骤区末尾；「▸ 处理详情」日志默认收起，出错自动展开。
+  「▸ 高级设置」折叠在步骤区末尾；「📄 处理详情」是单独的日志窗口，默认不开，出错自动弹出（v3.2.3 起，不再占主窗口）。
 
 拆分在子线程里跑，日志/进度经 queue 由主线程 UI 泵（_pump_ui，每 100ms 批量刷新）
 更新界面——子线程绝不直接碰 Tk 控件（v2.4 机制，勿回退）。
@@ -1722,7 +1722,7 @@ class App(_RootBase):
                 self._toggle_log(show=True)
                 return
             self._run_status.configure(
-                text="❌ 没有完成：原因见下方「处理详情」；可点「复制日志」连同反馈一起发给作者",
+                text="❌ 没有完成：原因见「处理详情」窗口；可点「复制日志」连同反馈一起发给作者",
                 text_color=C_ERR)
             self._copylog_btn.grid()
             self._toggle_log(show=True)
@@ -1754,7 +1754,7 @@ class App(_RootBase):
             self._col_progress = s.get("progress", "")
             self._col_merge_btn.configure(text="📊 汇总已交的表" if warn else "📊 汇总成一张")
             self._show_collect_result("📣 查收结果（可直接复制到群里）",
-                                      text or "（通报没写成文件，请看下方「处理详情」）", True)
+                                      text or "（通报没写成文件，请看「处理详情」窗口）", True)
             self._run_status.configure(
                 text="✅ 查收完成：通报在下方，点「复制通报」发到群里" if warn else "✅ 全部交齐、填写完整，可以汇总了",
                 text_color=C_OK)
@@ -2075,7 +2075,7 @@ class App(_RootBase):
         s = self._last_summary or {}
         if not output_path or s.get("mode") != "desens":
             self._run_status.configure(
-                text="❌ 没有完成：原因见下方「处理详情」；可点「复制日志」连同反馈一起发给作者", text_color=C_ERR)
+                text="❌ 没有完成：原因见「处理详情」窗口；可点「复制日志」连同反馈一起发给作者", text_color=C_ERR)
             self._copylog_btn.grid()
             self._toggle_log(show=True)
             return
@@ -2299,8 +2299,7 @@ class App(_RootBase):
             fr.grid_remove()
         # Excel 汇总的结果固定放在输入旁的「汇总结果」：收起保存位置；拆分速度只有拆分模式有意义
         for w, show in ((self._out_row, self._mode not in ("collect", "desens")),
-                        (self._speed_row, self._mode == "excel"),
-                        (self._speed_hint, self._mode == "excel")):
+                        (self._speed_row, self._mode == "excel")):
             if show:
                 w.grid()
             else:
@@ -2358,23 +2357,25 @@ class App(_RootBase):
         # 得出「这工具拆得慢」的结论，而不会去翻高级设置找到它（真实反馈）。
         # 这里是 preserve_format 的**唯一**界面入口，高级设置里的那个勾选框已移除，
         # 别再加回去：同一个开关两处控制，用户永远不确定哪个生效。
-        srow = self._speed_row = ctk.CTkFrame(card, fg_color="transparent")
-        srow.grid(row=2, column=0, padx=12, pady=(8, 0), sticky="w")
-        ctk.CTkLabel(srow, text="拆分速度").pack(side="left")
+        # v3.2.3：速度和主按钮放同一行（靠右），说明缩成一行小字压在速度按钮下面——
+        # 原来速度、说明各占一行，③ 卡片高出约 60 像素，全从上面 ①② 的滚动区里扣。
+        btns = ctk.CTkFrame(card, fg_color="transparent")
+        btns.grid(row=4, column=0, padx=12, pady=(8, 2), sticky="ew")
+        btns.grid_columnconfigure(3, weight=1)
+        srow = self._speed_row = ctk.CTkFrame(btns, fg_color="transparent")
+        srow.grid(row=0, column=4, sticky="e")
+        ctk.CTkLabel(srow, text="拆分速度").grid(row=0, column=0, sticky="w")
         self._speed_seg = ctk.CTkSegmentedButton(
             srow, values=[SPEED_STD, SPEED_FAST], command=self._on_speed_change,
             selected_color=PRIMARY, selected_hover_color=PRIMARY_HOVER,
-            height=30, font=ctk.CTkFont(size=12))
+            height=28, font=ctk.CTkFont(size=12))
         self._speed_seg.set(SPEED_STD if self._preserve_var.get() else SPEED_FAST)
-        self._speed_seg.pack(side="left", padx=(8, 0))
-        self._speed_hint = ctk.CTkLabel(card, text="", font=ctk.CTkFont(size=11),
-                                        text_color=C_MUTED, anchor="w", justify="left",
-                                        wraplength=640)
-        self._speed_hint.grid(row=3, column=0, padx=12, pady=(2, 0), sticky="w")
+        self._speed_seg.grid(row=0, column=1, padx=(8, 0), sticky="w")
+        self._speed_hint = ctk.CTkLabel(srow, text="", font=ctk.CTkFont(size=11),
+                                        text_color=C_MUTED, anchor="w", height=16)
+        self._speed_hint.grid(row=1, column=1, padx=(10, 0), sticky="w")
         self._on_speed_change(self._speed_seg.get())
 
-        btns = ctk.CTkFrame(card, fg_color="transparent")
-        btns.grid(row=4, column=0, padx=12, pady=(8, 2), sticky="w")
         # 主按钮是全页唯一核心动作（v2.7.1）：加高配粗 + 品牌主色，保证第一眼锁定
         self._start_btn = ctk.CTkButton(btns, text="▶ 开始拆分", width=220, height=44,
                                         corner_radius=10,
@@ -2391,6 +2392,8 @@ class App(_RootBase):
                                        command=self._open_output)
         self._open_btn.grid(row=0, column=2, padx=(10, 0))
         self._open_btn.grid_remove()          # 成功后出现
+        # 窄窗口 / 大字号时同一行放不下，速度就换到按钮下面一行，别被挤出右边界
+        btns.bind("<Configure>", lambda _e: self._fit_speed_row(), add=True)
 
         self._progress = ctk.CTkProgressBar(card, corner_radius=6,
                                            progress_color=PRIMARY)
@@ -2657,18 +2660,31 @@ class App(_RootBase):
         self._recipe_tip.grid_remove()
         self._remember_recipe(tip_off=True)
 
+    def _fit_speed_row(self):
+        """按 ③ 卡片按钮行的实际宽度摆「拆分速度」：放得下就在主按钮右边，放不下换到下一行。
+        按最宽的情况算（主按钮 + 停止 / 打开输出文件夹里宽的那个），免得按钮出现时又挤出去。"""
+        srow = self._speed_row
+        if not srow.winfo_manager():          # 汇总 / 脱敏 / 分发模式下隐藏着，不动它
+            return
+        btns = srow.master
+        need = (self._start_btn.winfo_reqwidth()
+                + max(self._stop_btn.winfo_reqwidth(), self._open_btn.winfo_reqwidth())
+                + srow.winfo_reqwidth() + 40)
+        inline = btns.winfo_width() >= need
+        if inline != (int(srow.grid_info().get("row", 0)) == 0):
+            if inline:
+                srow.grid(row=0, column=4, columnspan=1, sticky="e", pady=0)
+            else:
+                srow.grid(row=1, column=0, columnspan=5, sticky="w", pady=(6, 0))
+
     def _on_speed_change(self, label):
         """速度模式 → preserve_format，并联动「保留公式」（它必须先有保留格式）。"""
         std = (label != SPEED_FAST)
         self._preserve_var.set(std)
         if std:
-            self._speed_hint.configure(
-                text="完整保留表头、字体、颜色、列宽——收件人拿到的表和原表长得一样。"
-                     "代价是逐格复制格式，文件多时会明显慢一些。")
+            self._speed_hint.configure(text="和原表长得一样，文件多时慢一些")
         else:
-            self._speed_hint.configure(
-                text="只输出数据（纯文本/数字），不保留格式与公式，速度快很多。"
-                     "适合对方只要数、不看排版的场景。")
+            self._speed_hint.configure(text="只出数据、不带格式，快很多")
         self._update_formula_state()
 
     def _update_formula_state(self):
@@ -2687,7 +2703,7 @@ class App(_RootBase):
         bar = ctk.CTkFrame(parent, fg_color="transparent")
         bar.grid(row=3, column=0, padx=20, pady=(4, 0), sticky="ew")
         bar.grid_columnconfigure(1, weight=1)
-        self._log_btn = _flat_button(bar, text="▸ 处理详情", width=100, anchor="w",
+        self._log_btn = _flat_button(bar, text="📄 处理详情", width=100, anchor="w",
                                      command=self._toggle_log)
         self._log_btn.grid(row=0, column=0, sticky="w")
         self._copylog_btn = _flat_button(bar, text="📋 复制日志", width=90, anchor="w",
@@ -2711,16 +2727,36 @@ class App(_RootBase):
         _flat_button(right, text="保存配置", width=80,
                      command=self._save_cfg).pack(side="left", padx=(6, 0))
 
-        self._log_box = ctk.CTkTextbox(parent, state="disabled", wrap="none", height=190)
-        # 展开时 grid 到 row=4（_toggle_log 控制），默认收起
+        # 「处理详情」是单独的窗口（v3.2.3）：原来在主窗口底部展开、固定占 190 像素，全从 ①② 的
+        # 滚动区里扣，拆完看一眼日志，①② 就只剩一条缝（用户反馈）。独立窗口能拉大、能挪开，
+        # 主窗口布局不再随它变；transient 让它跟着主窗口最小化、不会被主窗口盖住。
+        self._log_win = ctk.CTkToplevel(self)
+        self._log_win.withdraw()
+        self._log_win.title(f"处理详情 - ExcelRouter v{APP_VERSION}")
+        self._log_win.transient(self)
+        self._log_win.protocol("WM_DELETE_WINDOW", lambda: self._toggle_log(show=False))
+        self._log_win.grid_columnconfigure(0, weight=1)
+        self._log_win.grid_rowconfigure(0, weight=1)
+        self._log_box = ctk.CTkTextbox(self._log_win, state="disabled", wrap="none")
+        self._log_box.grid(row=0, column=0, padx=10, pady=(10, 4), sticky="nsew")
+        lbar = ctk.CTkFrame(self._log_win, fg_color="transparent")
+        lbar.grid(row=1, column=0, padx=10, pady=(0, 8), sticky="ew")
+        _flat_button(lbar, text="📋 复制全部", width=90, command=self._copy_log).pack(side="left")
+        _flat_button(lbar, text="关闭", width=60,
+                     command=lambda: self._toggle_log(show=False)).pack(side="right")
+        self._log_placed = False
+        bases = (_resource_dir(), _app_dir())
+        set_window_icon(self._log_win,
+                        [os.path.join(b, "app.ico") for b in bases],
+                        [os.path.join(b, "app.png") for b in bases])
 
-        # 「数据不出本地」是核心卖点，字号/颜色比作者署名这类次要信息更突出
+        # 「数据不出本地」是核心卖点，字号/颜色比作者署名这类次要信息更突出；v3.2.3 两行并一行
         footer = ctk.CTkFrame(parent, fg_color="transparent")
-        footer.grid(row=5, column=0, padx=22, pady=(2, 8), sticky="w")
+        footer.grid(row=5, column=0, padx=22, pady=(2, 6), sticky="w")
         ctk.CTkLabel(footer, text="🔒 数据仅在本机处理，不上传任何服务器",
-                     font=ctk.CTkFont(size=12, weight="bold"), text_color=C_OK).pack(anchor="w")
-        ctk.CTkLabel(footer, text="作者 AbeLin · MIT 开源",
-                     font=ctk.CTkFont(size=10), text_color="gray").pack(anchor="w", pady=(1, 0))
+                     font=ctk.CTkFont(size=12, weight="bold"), text_color=C_OK).pack(side="left")
+        ctk.CTkLabel(footer, text="　作者 AbeLin · MIT 开源",
+                     font=ctk.CTkFont(size=10), text_color="gray").pack(side="left", pady=(2, 0))
 
     # ── 自适应 / 折叠 ───────────────────────────────────
     def _update_input_ui(self):
@@ -2741,20 +2777,33 @@ class App(_RootBase):
 
     def _log_btn_text(self):
         """日志折叠钮文案：本轮有 ⚠ 提醒时带角标，把藏在折叠日志里的警告提到可见。"""
-        arrow = "▾" if self._log_open else "▸"
         badge = f"（⚠ {self._warn_count}）" if self._warn_count else ""
-        return f"{arrow} 处理详情{badge}"
+        return f"📄 处理详情{badge}"
 
     def _toggle_log(self, show=None):
+        """打开 / 关上「处理详情」窗口。打开时总是提到最前（出错自动打开时要让人看见）。"""
         show = (not self._log_open) if show is None else show
-        if show == self._log_open:
-            return
         self._log_open = show
         if show:
-            self._log_box.grid(row=4, column=0, padx=20, pady=(2, 0), sticky="ew")
+            if not self._log_placed:
+                self._place_log_win()
+            self._log_win.deiconify()
+            self._log_win.lift()
+            self._log_box.see("end")
         else:
-            self._log_box.grid_remove()
+            self._log_win.withdraw()
         self._log_btn.configure(text=self._log_btn_text())
+
+    def _place_log_win(self):
+        """第一次打开时摆位置：屏幕右边放得下就贴在主窗口右侧，否则压在主窗口下半部分。"""
+        self.update_idletasks()
+        w, h = 640, max(360, min(520, self.winfo_height() - 120))
+        x, y = self.winfo_rootx() + self.winfo_width() + 8, self.winfo_rooty()
+        if x + w > self.winfo_screenwidth():
+            x = max(0, self.winfo_rootx() + self.winfo_width() - w - 20)
+            y = self.winfo_rooty() + max(0, self.winfo_height() - h - 60)
+        self._log_win.geometry(f"{w}x{h}+{x}+{y}")
+        self._log_placed = True
 
     def _on_header_mode(self, label):
         if label == "指定行号":
@@ -3654,7 +3703,7 @@ class App(_RootBase):
             if self._warn_count:
                 self._log_btn.configure(text=self._log_btn_text())
             self._run_status.configure(
-                text="❌ 没有完成：原因见下方「处理详情」；可点「复制日志」连同反馈一起发给作者",
+                text="❌ 没有完成：原因见「处理详情」窗口；可点「复制日志」连同反馈一起发给作者",
                 text_color=C_ERR)
             self._copylog_btn.grid()
             self._toggle_log(show=True)

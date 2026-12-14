@@ -41,6 +41,8 @@
   `tick_fn` / `heartbeat()` 两个回调别删。
 - `TkinterDnD._require()` 的 try/except 别去掉（唯一启动级崩溃点）；`gui/platform_compat.py` 模块级不得 import tkinter。
 - 「拆分速度」在第 ③ 步主操作区，高级设置里不再放「保留格式」；`_values_scope` / `_values_locked` 是显式状态，别靠「是否全勾」反推（v2.9）。
+- 「处理详情」日志是独立窗口 `_log_win`，**别放回主窗口底部展开**：固定占 190 像素全从 ①② 扣，①② 只剩一条缝（2026-12 用户反馈）。
+  ③ 卡片和页脚是固定区，往里加东西前先量 ①② 还剩多高（窗口高 800 时应 ≥ 350 像素）。
 - 反馈入口只能是用户主动点开的外部链接，**不做任何遥测 / 自动上报**。
 - GUI 启动不 import core，`DS_SCENES` / `DS_METHODS` 在 app.py 另抄一份，改用途名两边一起改。
 
