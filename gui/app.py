@@ -7,7 +7,7 @@ ExcelRouter - 图形界面
   ② 按哪个字段拆分：拆分字段下拉（扫描后按关键词智能预选）＋批量选项
      （仅文件夹显示：每组 ZIP / 同时拆到人）；
   ③ 开始拆分：输出目录＋主按钮＋进度＋状态行，固定在窗口底部随时可达。
-  「▸ 高级设置」折叠在步骤区末尾；「📄 处理详情」是单独的日志窗口，默认不开，出错自动弹出（v3.2.3 起，不再占主窗口）。
+  「▸ 高级设置」折叠在步骤区末尾；「📄 处理详情」是单独的日志窗口，默认不开，出错自动弹出（v3.3.0 起，不再占主窗口）。
 
 拆分在子线程里跑，日志/进度经 queue 由主线程 UI 泵（_pump_ui，每 100ms 批量刷新）
 更新界面——子线程绝不直接碰 Tk 控件（v2.4 机制，勿回退）。
@@ -57,7 +57,7 @@ else:
     _RootBase = ctk.CTk  # type: ignore[assignment]  # 缺依赖时退回纯 CTk
 
 
-APP_VERSION = "3.2.2"
+APP_VERSION = "3.3.0"
 # 匿名反馈问卷地址（问卷 URL 确定后替换此处即可，一行改动 + 打 tag 发版）
 FEEDBACK_URL = "https://f.wps.cn/g/pBOAWUQc/"
 # 在线 FAQ（「❓ 常见问题」按钮）：链接 Gitee 镜像而非 GitHub——国内办公网络访问
@@ -447,7 +447,7 @@ class App(SplitModeMixin, CollectModeMixin, CompareModeMixin, DesensModeMixin, P
         # 得出「这工具拆得慢」的结论，而不会去翻高级设置找到它（真实反馈）。
         # 这里是 preserve_format 的**唯一**界面入口，高级设置里的那个勾选框已移除，
         # 别再加回去：同一个开关两处控制，用户永远不确定哪个生效。
-        # v3.2.3：速度和主按钮放同一行（靠右），说明缩成一行小字压在速度按钮下面——
+        # v3.3.0：速度和主按钮放同一行（靠右），说明缩成一行小字压在速度按钮下面——
         # 原来速度、说明各占一行，③ 卡片高出约 60 像素，全从上面 ①② 的滚动区里扣。
         btns = ctk.CTkFrame(card, fg_color="transparent")
         btns.grid(row=4, column=0, padx=12, pady=(8, 2), sticky="ew")
@@ -786,7 +786,7 @@ class App(SplitModeMixin, CollectModeMixin, CompareModeMixin, DesensModeMixin, P
         _flat_button(right, text="保存配置", width=80,
                      command=self._save_cfg).pack(side="left", padx=(6, 0))
 
-        # 「处理详情」是单独的窗口（v3.2.3）：原来在主窗口底部展开、固定占 190 像素，全从 ①② 的
+        # 「处理详情」是单独的窗口（v3.3.0）：原来在主窗口底部展开、固定占 190 像素，全从 ①② 的
         # 滚动区里扣，拆完看一眼日志，①② 就只剩一条缝（用户反馈）。独立窗口能拉大、能挪开，
         # 主窗口布局不再随它变；transient 让它跟着主窗口最小化、不会被主窗口盖住。
         self._log_win = ctk.CTkToplevel(self)
@@ -809,7 +809,7 @@ class App(SplitModeMixin, CollectModeMixin, CompareModeMixin, DesensModeMixin, P
                         [os.path.join(b, "app.ico") for b in bases],
                         [os.path.join(b, "app.png") for b in bases])
 
-        # 「数据不出本地」是核心卖点，字号/颜色比作者署名这类次要信息更突出；v3.2.3 两行并一行
+        # 「数据不出本地」是核心卖点，字号/颜色比作者署名这类次要信息更突出；v3.3.0 两行并一行
         footer = ctk.CTkFrame(parent, fg_color="transparent")
         footer.grid(row=5, column=0, padx=22, pady=(2, 6), sticky="w")
         ctk.CTkLabel(footer, text="🔒 数据仅在本机处理，不上传任何服务器",

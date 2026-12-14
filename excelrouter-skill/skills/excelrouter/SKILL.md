@@ -1,7 +1,7 @@
 ---
 name: excelrouter
 slug: excelrouter
-version: "3.2.2"
+version: "3.3.0"
 displayName: Excel拆分合并、表格拆分汇总、PDF加密分发 — ExcelRouter
 display_name: "Excel拆分汇总、PDF加密分发—ExcelRouter"
 display_name_en: "Excel Split & Merge, PDF Encryption — ExcelRouter"
