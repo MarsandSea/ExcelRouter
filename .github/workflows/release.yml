@@ -171,13 +171,21 @@ jobs:
             "dist/ExcelRouter-v$ver-win64.zip",
             "dist/ExcelRouter-v$ver.exe"
           )
+          # 每个文件最多试 4 次：v3.3.0 发版时第一次上传就 Connection was reset，三个附件全没传上
+          # （这一步 continue-on-error，发版照样显示成功）。还是失败就手动跑 gitee-upload-assets.yml 补传。
           foreach ($f in $files) {
-            $resp = curl.exe -s -S --fail-with-body `
-              -F "access_token=$env:GITEE_TOKEN" `
-              -F "file=@$f" `
-              "https://gitee.com/api/v5/repos/Marsandsea/Excelrouter/releases/$releaseId/attach_files"
-            if ($LASTEXITCODE -ne 0) {
-              Write-Host "curl upload failed for $f`: $resp"
+            $ok = $false
+            for ($i = 1; $i -le 4; $i++) {
+              $resp = curl.exe -s -S --fail-with-body `
+                -F "access_token=$env:GITEE_TOKEN" `
+                -F "file=@$f" `
+                "https://gitee.com/api/v5/repos/Marsandsea/Excelrouter/releases/$releaseId/attach_files"
+              if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+              Write-Host "upload attempt $i failed for $f`: $resp"
+              Start-Sleep -Seconds 30
+            }
+            if (-not $ok) {
+              Write-Host "::error::Gitee upload failed for $f; run gitee-upload-assets.yml to retry"
               exit 1
             }
             Write-Host "Uploaded $f`: $resp"

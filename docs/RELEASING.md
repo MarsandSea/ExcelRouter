@@ -100,6 +100,12 @@ Gitee 上传（`continue-on-error`）会**静默失败**。清理用 Actions 页
 用量从约 910MB 降到约 420MB。每版占用：Windows 三件约 155MB，加麒麟双架构约 270MB，
 大约每发两个完整版本清一次。
 
+**发完要看 Gitee 上有没有附件**：网络断了也是同样的静默失败（v3.3.0 发版时 GitHub 打包机传 Gitee
+`Connection was reset`，三件全没传上，永久下载链接 404）。现在每个文件会自动重试 4 次；还是没传上，
+用 Actions 页的「补传 Gitee 发行版附件」（`gitee-upload-assets.yml`，只手动触发，填 tag）：
+从 GitHub 发行版下载三件再传 Gitee，已有的跳过。别重跑整个 release.yml——它会再建一次 Gitee 发行版，
+同名已存在就失败，上传步骤被跳过。
+
 **不用记着去清**：`gitee-quota.yml` 会在 Windows 发版、麒麟发布、真删清理之后各跑一次，
 统计全部附件用量（按 1000MB 保守算）。**剩余不到 300MB**（放不下下一个完整版本）时，
 自动开 Issue「Gitee 附件空间快满了」并 @ 维护者，正文带各版本占用表和清理入口；

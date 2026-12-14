@@ -1,0 +1,71 @@
+# Copyright (c) 2026 AbeLin · MIT License
+#
+# 补传 Gitee 发行版的 Windows 附件（只手动触发）。
+#
+# 为什么要有：release.yml 往 Gitee 传附件是 continue-on-error，网络一断就静默跳过，
+# 发版显示成功、Gitee 上却没有安装包，国内永久下载链接
+#   https://gitee.com/marsandsea/ExcelRouter/releases/download/latest/ExcelRouter-Windows.zip
+# 直接 404（v3.3.0 发版时踩中：GitHub 打包机传 Gitee 时 Connection was reset）。
+# 重跑整个 release.yml 也救不回来——它会再建一次 Gitee 发行版，同名已存在就失败，上传步骤被跳过。
+#
+# 做法：从 GitHub 同名发行版下载三个附件，传到 Gitee 同名发行版；已有的跳过（幂等），
+# 每个文件失败重试几次。Gitee 发行版必须已由 release.yml 建好。
+name: 补传 Gitee 发行版附件
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "版本标签，例如 v3.3.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 从 GitHub 发行版下载附件
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          ver="${TAG#v}"
+          mkdir -p dist
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D dist \
+            -p "ExcelRouter-Windows.zip" -p "ExcelRouter-v$ver-win64.zip" -p "ExcelRouter-v$ver.exe"
+          ls -la dist
+
+      - name: 传到 Gitee 发行版
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE }}
+          TAG: ${{ inputs.tag }}
+          API: https://gitee.com/api/v5/repos/Marsandsea/Excelrouter
+        run: |
+          set -euo pipefail
+          [ -n "$GITEE_TOKEN" ] || { echo "::error::缺少 secrets.GITEE"; exit 1; }
+          rel=$(curl -sS --fail --retry 3 "$API/releases?access_token=$GITEE_TOKEN&per_page=20&direction=desc" \
+                | jq -c --arg t "$TAG" '[.[] | select(.tag_name == $t)][0] // empty')
+          [ -n "$rel" ] || { echo "::error::Gitee 上没有 $TAG 的发行版（应由 release.yml 先建好）"; exit 1; }
+          rid=$(jq -r .id <<<"$rel")
+          have=$(curl -sS --fail --retry 3 "$API/releases/$rid/attach_files?access_token=$GITEE_TOKEN&per_page=100" \
+                 | jq -r '.[].name')
+          for f in dist/*; do
+            name=$(basename "$f")
+            if grep -qxF "$name" <<<"$have"; then
+              echo "已存在，跳过：$name"; continue
+            fi
+            ok=""
+            for i in 1 2 3 4 5; do
+              # access_token 必须排在 file 前面，原因见 release.yml 的同名步骤
+              if curl -sS --fail-with-body -F "access_token=$GITEE_TOKEN" -F "file=@$f" \
+                   "$API/releases/$rid/attach_files" >/dev/null; then
+                ok=1; break
+              fi
+              echo "第 $i 次上传 $name 失败，30 秒后重试"; sleep 30
+            done
+            [ -n "$ok" ] || { echo "::error::$name 传了 5 次都没成功"; exit 1; }
+            echo "已上传：$name"
+          done
