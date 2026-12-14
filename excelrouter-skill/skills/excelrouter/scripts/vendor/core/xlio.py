@@ -42,6 +42,18 @@ def _looks_numeric(v):
         return False
 
 
+def _looks_data(v):
+    """认表头时当「数据」看：数字，或去掉空格、连字符后是 6 位以上数字的号码（「6222 0200 …」「440102 19900307 0022」）。
+    带空格的卡号、证件号不当数字算的话，第一行数据全是「文字」，会比真正的表头更像表头。"""
+    if _looks_numeric(v):
+        return True
+    if not isinstance(v, str):
+        return False
+    s = soft_clean(v).replace(" ", "").replace("-", "")
+    body = s[:-1] if s[-1:] in ("X", "x") else s
+    return len(body) >= 6 and body.isascii() and body.isdigit()
+
+
 def detect_header_row_auto(rows, max_scan=15):
     """通用启发式：从前若干行的值矩阵里挑「最像表头的行」。
 
@@ -57,7 +69,7 @@ def detect_header_row_auto(rows, max_scan=15):
             continue
         n = len(nonempty)
         # 文字占比：表头通常是文字标签，少有纯数字
-        str_like = sum(1 for c in nonempty if not _looks_numeric(c))
+        str_like = sum(1 for c in nonempty if not _looks_data(c))
         str_ratio = str_like / n
         # 数据感：下一个非空行里数字占比越高，越说明这行是表头。
         # 表头正下方偶尔会有一整行空行（分隔用），若只看紧邻的下一行会看到全空、data_hint
@@ -72,7 +84,7 @@ def detect_header_row_auto(rows, max_scan=15):
         for look in range(r + 1, min(r + 4, len(rows))):
             nxt = [c for c in rows[look] if soft_clean(c) != ""]
             if nxt:
-                data_hint = sum(1 for c in nxt if _looks_numeric(c)) / max(len(nxt), n)
+                data_hint = sum(1 for c in nxt if _looks_data(c)) / max(len(nxt), n)
                 break
         score = n * (0.5 + 0.5 * str_ratio) + n * 0.3 * data_hint
         if score > best_score:
