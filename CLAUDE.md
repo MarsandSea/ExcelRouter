@@ -44,7 +44,7 @@
 - 「处理详情」日志是独立窗口 `_log_win`，**别放回主窗口底部展开**：固定占 190 像素全从 ①② 扣，①② 只剩一条缝（2026-12 用户反馈）。
   ③ 卡片和页脚是固定区，往里加东西前先量 ①② 还剩多高（窗口高 800 时应 ≥ 350 像素）。
 - 反馈入口只能是用户主动点开的外部链接，**不做任何遥测 / 自动上报**。
-- GUI 启动不 import core，`DS_SCENES` / `DS_METHODS` 在 app.py 另抄一份，改用途名两边一起改。
+- GUI 启动不 import core，`DS_SCENES` / `DS_METHODS` 在 `gui/common.py` 另抄一份，改用途名两边一起改。
 
 **打包与发版**
 - 打包必带：`--collect-all customtkinter`、`--collect-all tkinterdnd2`、`--add-data "config;config"`、`--add-data "app.png;."`；
@@ -131,15 +131,22 @@ excel-router/
 │   ├── pdf_dist.py            # PDF 按网格加密分发（密码/水印/分发清单）
 │   ├── collect.py             # Excel 汇总 + 查收通报 + 下发标记 + 填报规则（纯 openpyxl，不导入 pandas）
 │   ├── xlio.py                # v3.0：拆分和汇总共用的读表层（表头识别、只读流式读、隐藏信息、写值、ZIP）
-│   ├── compare.py             # 两表核对：按关键列对上两张表，找新增 / 没了 / 改过的格子（纯 openpyxl；GUI 暂未接入）
+│   ├── compare.py             # 两表核对：按关键列对上两张表，找新增 / 没了 / 改过的格子（纯 openpyxl；界面入口 run_compare / scan_pair）
 │   ├── recipe.py              # v3.0：方案（存 / 读 / 套用 / 列检查），只用标准库
 │   ├── seal.py                # 进度文件 / 密码清单的本机封存（Windows 用 DPAPI）
 │   ├── desens.py              # v3.1：数据脱敏（识别 / 打码 / 代号 / 泛化 / 清空 / 复检 / 报告；纯 openpyxl）
 │   └── utils.py               # 文本清理 + 取值归并 + 文件名净化
 ├── gui/
 │   ├── __init__.py
-│   ├── app.py                 # customtkinter 三步卡片式界面（Excel/PDF 双模式、打包路径适配、队列泵）
-│   └── platform_compat.py     # 平台兼容层（打开文件管理器/拖放解析/UI字体/窗口图标/锁文件）
+│   ├── app.py                 # 主窗口：品牌区、模式切换、③操作区、方案、日志、队列泵、完成摘要；APP_VERSION 在这里
+│   ├── common.py              # 界面公用：路径（打包适配）、文案常量、配色、按钮工厂、配置读写
+│   ├── mode_split.py          # 「Excel 拆分」模式（SplitModeMixin；含按模式分派的 _start）
+│   ├── mode_collect.py        # 「Excel 汇总」模式（CollectModeMixin）
+│   ├── mode_compare.py        # 「两表核对」模式（CompareModeMixin）
+│   ├── mode_desens.py         # 「数据脱敏」模式（DesensModeMixin；含汇总结果「另存脱敏版」）
+│   ├── mode_pdf.py            # 「文件加密分发」模式（PdfModeMixin）
+│   ├── platform_compat.py     # 平台兼容层（打开文件管理器/拖放解析/UI字体/窗口图标/锁文件）
+│   └── compare_text.py        # 两表核对的界面文案（关键列下拉选项、结果卡片几行字；不 import tkinter）
 ├── examples/
 │   ├── make_sample.py         # 可复现样本生成器：5 个月份 × 55 名虚拟员工，3 行合并表头
 │   └── {1-5}月A分公司明细.xlsx # 生成的演示样本（跨文件合并 + 到人演示用）
@@ -157,6 +164,7 @@ excel-router/
 │   └── ISSUE_TEMPLATE/        # Bug/Question 结构化表单，config.yml 禁用空白 issue
 └── tests/
     ├── test_platform_compat.py # 平台兼容层单测（纯函数，无 Tk、可无头跑）
+    ├── test_gui_layout.py     # 界面 mixin 结构守卫：同名方法不许写两处、APP_VERSION 留在 app.py（AST，无头）
     ├── test_utils.py          # utils 单元测试
     ├── test_splitter.py       # splitter 集成测试（单文件/合并、到人双产出、格式保留）
     ├── test_pdf_dist.py       # pdf_dist 集成测试（加密/水印/清单/容错/停止）
@@ -164,7 +172,8 @@ excel-router/
     ├── test_collect_snapshot.py # 查收通报 / 催办 / 进度表全文快照 + 问题编码 + 多轮对比（v3.0）
     ├── test_fill_rules.py     # 填报规则：解析、_coerce、下发验证、查收填写有误、汇总规整（v3.0）
     ├── test_recipe.py         # 方案：往返、外来数据、列检查（v3.0）
-    ├── test_compare.py        # 两表核对：比较口径、关键列推荐、重复关键列、结果工作簿
+    ├── test_compare.py        # 两表核对：比较口径、关键列推荐、重复关键列、结果工作簿、run_compare
+    ├── test_compare_text.py   # 两表核对界面文案（无头）
     ├── test_desens.py         # 数据脱敏：校验器、处理方式、夹带号码、拆分 / 单独 / 汇总脱敏版、复检拦截
     ├── test_xlio.py           # 读表层单测 + 「清洁度」检查（v3.0）
     ├── test_golden_split.py   # 拆分产物与 2.10.1 逐格比对（v3.0 去 pandas 的守卫）
@@ -308,6 +317,10 @@ PyInstaller 致命坑仍然成立、缺一不可：
   `list_mapping_columns()` / `read_mapping()` 的函数签名和 config 字段已经是对外契约**——
   改函数签名、改字段名、改默认值语义，都要想一下下游 skill 会不会跟着崩（下游有自己的
   `pytest`，签名对不上会在下游 CI 上报错，但语义变了未必报错，人肉过一遍更保险）。
+- **内网版还直接调用 splitter / pdf_dist 的几个下划线函数和字体候选表**（`_OutputBook`、`_append_rows`、
+  `_read_header_format`、`_summary_key_path`、`_person_key_path`、`_dedupe_path`、`_find_cjk_font`、
+  `_make_watermark_pdf`、`_FONT_CANDIDATES` 等）。`tests/test_internal_contract.py` 守着：已有参数别改名改序，
+  新增参数要带默认值。
 - **`core/` 不许引入对 `gui/` 的任何依赖**（哪怕只是延迟 import），否则下游 vendor 整个
   `core/` 目录时会直接带进 customtkinter 依赖，skill 装不起来。这条本来就是现有架构
   （GUI 对 core 单向依赖），只是现在多了一个不能违反的理由。
