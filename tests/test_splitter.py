@@ -1157,3 +1157,102 @@ def test_list_from_range_limits():
         ws.cell(row=i, column=3, value=f"选项{i}")
     assert _list_from_range(wb, ws, "C1:C299") is None           # 超过 255 个字
     assert ws.max_column == 3                                    # 只读格子，没把源表撑大
+
+
+# ---------- 表头错位检查（2026-12：装维结算表「1.3-服开手宽」表头和数据错位，拆出一堆人名「网格」）----------
+
+GRIDS = ["东区", "港口", "南区", "石岐区", "五桂山", "西区"]
+
+
+def test_odd_sheets_flags_the_one_out():
+    from core.splitter import _odd_sheets
+    people = {f"员工{i}" for i in range(20)}
+    vals = {"汇总": set(GRIDS), "明细": set(GRIDS[:4]), "错位": people}
+    assert _odd_sheets(vals) == [("错位", 20, 6)]
+    # 每页只放一个分组（或一两个）：各页本来就互不相交，不报
+    assert _odd_sheets({g: {g} for g in GRIDS}) == []
+    assert _odd_sheets({"甲": {"东区", "港口"}, "乙": {"南区", "西区"}, "丙": {"五桂山", "石岐区"}}) == []
+    # 只少几个分组、或个别取值不在别页：对得上，不报
+    assert _odd_sheets({"汇总": set(GRIDS), "明细": set(GRIDS[:3]), "补": set(GRIDS) | {"新网格"}}) == []
+    # 只有两页且对不上：分不清谁错，两页一起点名
+    assert _odd_sheets({"甲": set(GRIDS), "乙": people}) == [(("甲", "乙"), 6, 20)]
+    assert _odd_sheets({"甲": set(GRIDS)}) == []
+
+
+def _shifted_book(path):
+    """「服开手宽」表头写「工号、姓名、分公司、网格」，数据却是「工号、分公司、网格、姓名」。"""
+    wb = openpyxl.Workbook()
+    people = [(f"Z{i:03d}", f"员工{i}", GRIDS[i % 6]) for i in range(12)]
+    for title in ("发放汇总", "考核"):
+        ws = wb.create_sheet(title)
+        ws.append(["工号", "姓名", "分公司", "网格", "金额"])
+        for gh, name, grid in people:
+            ws.append([gh, name, "城区分公司", grid, 100])
+    bad = wb.create_sheet("服开手宽")
+    bad.append(["工号", "姓名", "分公司", "网格", "金额"])
+    for gh, name, grid in people:
+        bad.append([gh, "城区分公司", grid, name, 5])
+    del wb["Sheet"]
+    wb.save(path)
+
+
+def test_shifted_sheet_skipped_by_default(tmp_path):
+    """默认：错位的那页不拆（不多出一堆人名分组和 ZIP），日志、摘要点名，其余照拆。"""
+    src = tmp_path / "结算.xlsx"
+    _shifted_book(src)
+    logs = []
+    res = run_split(_base_cfg(str(src), str(tmp_path / "out"), split_column="网格", make_zip=False),
+                    log_fn=logs.append)
+    text = "\n".join(logs)
+    assert "sheet「服开手宽」的「网格」取值（12 个）和本文件其他 sheet（共 6 个）一个都对不上" in text
+    assert "这页没拆（12 行）" in text
+    s = _summary(logs)
+    assert s["odd_sheets"] == s["odd_skipped"] == ["结算.xlsx·服开手宽"]
+    assert s["groups"] == 6 and sorted(f for f in os.listdir(res) if f.endswith(".xlsx")) == \
+        sorted(f"{g}_结算.xlsx" for g in GRIDS)
+    wb = openpyxl.load_workbook(os.path.join(res, "东区_结算.xlsx"))
+    assert wb.sheetnames == ["发放汇总", "考核"]                    # 错位那页一行都没写进去
+    assert s["source_rows"] == s["routed"] == 24                    # 没拆的页不进行数对账
+
+
+def test_shifted_sheet_kept_when_option_off(tmp_path):
+    """关掉「先不拆」：照拆（多出人名分组），只告警；行数核对照样对得上——正因如此才要另查。"""
+    src = tmp_path / "结算.xlsx"
+    _shifted_book(src)
+    logs = []
+    run_split(_base_cfg(str(src), str(tmp_path / "out"), split_column="网格", make_zip=False,
+                        skip_odd_sheets=False), log_fn=logs.append)
+    text = "\n".join(logs)
+    assert "这页的行已照常拆出，可能分错了组" in text
+    s = _summary(logs)
+    assert s["odd_sheets"] == ["结算.xlsx·服开手宽"] and s["odd_skipped"] == []
+    assert s["groups"] == 18
+    assert _recon_ok(s)
+
+
+def test_two_disjoint_sheets_only_warn(tmp_path):
+    """只有两页、互相对不上：分不清谁错，不拆掉任何一页，只告警。"""
+    src = tmp_path / "两页.xlsx"
+    wb = openpyxl.Workbook()
+    wb.active.title = "甲"
+    wb["甲"].append(["网格", "金额"])
+    for g in GRIDS:
+        wb["甲"].append([g, 1])
+    ws = wb.create_sheet("乙")
+    ws.append(["网格", "金额"])
+    for i in range(5):
+        ws.append([f"员工{i}", 1])
+    wb.save(src)
+    logs = []
+    run_split(_base_cfg(str(src), str(tmp_path / "out"), split_column="网格", make_zip=False), log_fn=logs.append)
+    s = _summary(logs)
+    assert s["odd_sheets"] == ["两页.xlsx·甲", "两页.xlsx·乙"] and s["odd_skipped"] == []
+    assert s["groups"] == 11
+
+
+def test_no_odd_sheet_warning_for_normal_book(two_books):
+    inp, _ = two_books
+    logs = []
+    run_split(_base_cfg(inp, os.path.join(os.path.dirname(inp), "o")), log_fn=logs.append)
+    assert "odd_sheets" not in _summary(logs)
+    assert not any("对不上，可能表头" in m or "表头和数据错了位" in m for m in logs)

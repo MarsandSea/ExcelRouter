@@ -20,6 +20,7 @@
   "renumber_seq": false,
   "group_totals": false,
   "keep_hidden": false,
+  "skip_odd_sheets": true,
   "auto_open_output": true,
   "ui_mode": "excel",
   "pdf_input_paths": [],

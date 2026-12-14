@@ -58,6 +58,7 @@ DEFAULTS = {
     "group_totals": False,
     # v3.0：隐藏的 sheet 默认不发、隐藏列清空（仍隐藏）、隐藏的行照常发；True = 全部照样发出
     "keep_hidden": False,
+    "skip_odd_sheets": True,        # 2026-12 内核起：表头错位的页先不拆，--keep-odd-sheets 关掉
     "pdf_input_paths": [],
     "pdf_mapping_path": "",
     "pdf_grid_column": "",

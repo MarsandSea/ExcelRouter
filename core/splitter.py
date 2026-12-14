@@ -826,6 +826,38 @@ def _matches_filter(name, keywords):
     return any(soft_clean(k) and soft_clean(k) in n for k in keywords)
 
 
+def _odd_sheets(sheet_vals, min_vals=3, max_overlap=0.1):
+    """同一个文件里，分组取值和其他 sheet 对不上的 sheet（多半是表头和数据错了位）。
+
+    sheet_vals：{sheet 名: 这页拆分字段的取值集合}。两页「对不上」= 交集不超过较小一页的 10%。
+    · 三页及以上：某页和其他每一页都对不上、而其他页之间对得上 → 这页可疑，返回 [(sheet, 本页取值数, 其他页取值数)]。
+      （每页只放一个分组的表，各页本来就互不相交，其他页之间也对不上，不会误报。）
+    · 只有两页且都对不上：分不清哪页错，返回 [((页甲, 页乙), 甲取值数, 乙取值数)]。
+    取值少于 min_vals 个的页不判（一两个分组的页本来就容易和别的页不重合）。
+    2026-12 实例：装维结算表「1.3-服开手宽」表头写「姓名、分公司、网格」，数据却是「分公司、网格、姓名」，
+    按网格拆出 82 个人名「网格」，行数核对照样对得上，只能靠这个查出来。
+    """
+    vals = {sn: v for sn, v in sheet_vals.items() if v}
+
+    def apart(a, b):
+        return len(a & b) <= max_overlap * min(len(a), len(b))
+
+    names = list(vals)
+    if len(names) == 2:
+        a, b = names
+        if min(len(vals[a]), len(vals[b])) >= min_vals and apart(vals[a], vals[b]):
+            return [((a, b), len(vals[a]), len(vals[b]))]
+        return []
+    out = []
+    for sn in names:
+        others = [o for o in names if o != sn]
+        if len(vals[sn]) < min_vals or not all(apart(vals[sn], vals[o]) for o in others):
+            continue
+        if any(not apart(vals[x], vals[y]) for i, x in enumerate(others) for y in others[i + 1:]):
+            out.append((sn, len(vals[sn]), len(set().union(*(vals[o] for o in others)))))
+    return out
+
+
 def _summary_key_path(output_root, primary, src_stem, single_file, merge):
     """『汇总』输出键与路径。
 
@@ -1229,6 +1261,7 @@ def process_file(file_path, rel_path, output_root, config, outputs,
     keep_hidden     = config.get('keep_hidden', False)
     renumber        = config.get('renumber_seq', False)      # v3.2 通报表：拆完「序号」每组从 1 编
     group_totals    = config.get('group_totals', False)      # v3.2 通报表：每组重算合计行
+    skip_odd        = config.get('skip_odd_sheets', True)    # 2026-12：分组取值对不上的页先不拆（见 _odd_sheets）
     selected = [v for v in (apply_alias(x, alias) for x in config.get('selected_values', [])) if v]
     selected_set = set(selected)
 
@@ -1494,9 +1527,44 @@ def process_file(file_path, rel_path, output_root, config, outputs,
                 kinds[k] = c
             return c
 
+        # 表头错位检查：整个文件的 sheet 都读进 plan 了、还一行没写，这时就能判断。
+        # 某页分组取值和同一文件其他页对不上 → 多半表头和数据错了位：默认这页不拆（拆了只会多出一堆
+        # 错的分组和 ZIP，真分组照样拿不到这页），只告警；skip_odd_sheets=False 时照拆、只告警。
+        # 只有两页互相对不上时分不清谁错，永远只告警。
+        sheet_vals = {sn: {k for j, k in enumerate(keys) if h + 1 + j in content
+                           and kind(k) in ('routed', 'not_selected')}
+                      for (sn, _ws, h, last, _c, _p, keys, _pk, content) in plan if last > h}
+        n_rows = {p[0]: len(p[8]) for p in plan}
+        odd_skip = set()
+        for who, n_self, n_other in _odd_sheets(sheet_vals):
+            if isinstance(who, tuple):
+                names = list(who)
+                msg = (f"  ⚠️ sheet「{who[0]}」和「{who[1]}」的「{split_column}」取值一个都对不上"
+                       f"（{n_self} 个 / {n_other} 个），可能其中一页表头和数据错了位，请打开核对；"
+                       f"两页本来就是不同的分组的话可以忽略")
+            elif skip_odd:
+                names = [who]
+                odd_skip.add(who)
+                msg = (f"  ⚠️ sheet「{who}」的「{split_column}」取值（{n_self} 个）和本文件其他 sheet"
+                       f"（共 {n_other} 个）一个都对不上，多半是这页表头和数据错了位，这页没拆（{n_rows[who]} 行）；"
+                       f"核对改好后重拆。确实要照拆，在高级设置里取消勾选「分组对不上的 sheet 先不拆」")
+            else:
+                names = [who]
+                msg = (f"  ⚠️ sheet「{who}」的「{split_column}」取值（{n_self} 个）和本文件其他 sheet"
+                       f"（共 {n_other} 个）一个都对不上，多半是这页表头和数据错了位，请打开核对；"
+                       f"这页的行已照常拆出，可能分错了组")
+            if stats is not None:
+                stats.setdefault("odd_sheets", []).extend(f"{rel_path}·{n}" for n in names)
+                if who in odd_skip:
+                    stats.setdefault("odd_skipped", []).append(f"{rel_path}·{who}")
+            if log_fn:
+                log_fn(msg)
+
         for si, (sn, ws, h, last, col_idx, pcol_idx, keys, pkeys, content) in enumerate(plan):
             if stop_flag and stop_flag():
                 break
+            if sn in odd_skip:          # 不进模板、不进行数对账、不写任何产出（告警在上面）
+                continue
             if tpl is None:
                 tpl = tpl_names[sn]
             if last <= h:
@@ -1864,6 +1932,18 @@ def run_split(config, log_fn=None, progress_fn=None, stop_flag=None):
         if stats.get("unassigned"):
             parts.append(f"没写分组 {stats['unassigned']}（见 {UNASSIGNED}）")
         _log(f"🧮 行数核对：源表 {src_rows} 行 = " + " + ".join(parts))
+    # 行数核对只说明每行都分出去了，分没分对组它查不出；表头错位要在收尾再点一次名
+    col = config.get('split_column', '')
+    odd_skipped = stats.get("odd_skipped") or []
+    odd_kept = [x for x in stats.get("odd_sheets") or [] if x not in odd_skipped]
+    if odd_skipped:
+        _log(f"⚠️ {len(odd_skipped)} 个 sheet 的「{col}」取值和同一个表里其他 sheet 对不上，多半表头错位，没拆："
+             + "、".join(f"「{x}」" for x in odd_skipped[:5]) + ("等" if len(odd_skipped) > 5 else "")
+             + "——核对改好后重拆")
+    if odd_kept:
+        _log(f"⚠️ {len(odd_kept)} 个 sheet 的「{col}」取值和同一个表里其他 sheet 对不上，"
+             f"可能表头和数据错了位，发出去前请打开核对：" + "、".join(f"「{x}」" for x in odd_kept[:5])
+             + ("等" if len(odd_kept) > 5 else ""))
     if len(primaries) == 1 and not config.get('selected_values') and not stopped:
         _log(f"⚠️ 只拆出了 1 组「{next(iter(primaries))}」：每一行的「{config.get('split_column', '')}」都一样，"
              f"可能选错了拆分字段")
@@ -1896,6 +1976,11 @@ def run_split(config, log_fn=None, progress_fn=None, stop_flag=None):
     }
     if groups:
         summary["templates"] = len(groups)    # v3.0：跨文件合并时，这批表有几种模板
+    if stats.get("odd_sheets"):
+        # 2026-12：分组取值和同文件其他页对不上的 sheet（多半表头错位）。只有「文件·sheet 名」，没有单元格内容
+        summary["odd_sheets"] = stats["odd_sheets"]
+        # 其中因此没拆的页（skip_odd_sheets 开着时）；两者之差是照拆了、只告警的页
+        summary["odd_skipped"] = stats.get("odd_skipped", [])
     if issued:
         summary["issued"] = True      # 写了下发记录：GUI 据此提示「收回来后用回收汇总查」
     if desens_job is not None:

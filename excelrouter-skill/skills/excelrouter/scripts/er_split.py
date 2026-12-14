@@ -115,6 +115,9 @@ def main():
                          "（求和 / 平均 / 个数 / 两列之比；算不出的格子留空并在日志里点名）")
     ap.add_argument("--keep-hidden", action="store_true",
                     help="隐藏的 sheet 和列也照样发出（默认：隐藏的 sheet 不发，隐藏列的内容清空、仍隐藏）")
+    ap.add_argument("--keep-odd-sheets", action="store_true",
+                    help="分组取值和同一个表其他 sheet 对不上的页（多半表头和数据错位）也照样拆"
+                         "（默认这页不拆、只提醒，免得多出一堆错的分组和 ZIP）")
     ap.add_argument("--desens", default="", choices=("",) + DESENS_SCENES, metavar="用途",
                     help="拆的同时给个人信息打码，按用途处理：" + " / ".join(DESENS_SCENES)
                          + "。处理完把结果重扫一遍，还有完整号码时不打 ZIP、不打总包")
@@ -146,6 +149,7 @@ def main():
         "preserve_format": ("fast", lambda v, s: not v),
         "keep_formulas": ("keep_formulas", lambda v, s: v),
         "keep_hidden": ("keep_hidden", lambda v, s: v),
+        "skip_odd_sheets": ("keep_odd_sheets", lambda v, s: not v),
         "renumber_seq": ("renumber", lambda v, s: v),
         "group_totals": ("group_totals", lambda v, s: v),
         "exact_match": ("fuzzy_match", lambda v, s: not v),
@@ -211,6 +215,7 @@ def main():
             preserve_format=not args.fast,
             keep_formulas=args.keep_formulas,
             keep_hidden=args.keep_hidden or None,
+            skip_odd_sheets=(False if args.keep_odd_sheets else None),
             renumber_seq=args.renumber or None,
             group_totals=args.group_totals or None,
             no_timestamp=args.no_timestamp,
@@ -513,7 +518,7 @@ _DESENS_OWN = (D.REPORT_NAME, D.FAIL_NOTE) if D else ()
 
 
 def _result_warnings(summary, column):
-    """拆完之后必须告诉用户的几件事（v3.0）：没写分组的行、被拦下的隐藏内容、只拆出 1 组。"""
+    """拆完之后必须告诉用户的几件事（v3.0）：没写分组的行、被拦下的隐藏内容、表头错位的页、只拆出 1 组。"""
     out = []
     if summary.get("unassigned"):
         out.append(f"有 {summary['unassigned']} 行没写「{column}」，没分进任何一组，"
@@ -525,6 +530,18 @@ def _result_warnings(summary, column):
         hidden.append(f"{summary['hidden_cols']} 个隐藏列的内容已清空（仍隐藏）")
     if hidden:
         out.append("源表里有隐藏内容：" + "，".join(hidden) + "；用户确认要一起发时加 --keep-hidden 重拆")
+    # 内核 2026-12 起：分组取值和同一个表其他 sheet 对不上的页（多半表头错位）。旧内核没有这两个键，不影响
+    skipped = summary.get("odd_skipped") or []
+    kept = [x for x in summary.get("odd_sheets") or [] if x not in skipped]
+
+    def _names(xs):
+        return "、".join(f"「{x}」" for x in xs[:3]) + ("等" if len(xs) > 3 else "")
+    if skipped:
+        out.append(f"{_names(skipped)}的「{column}」取值和同一个表里其他 sheet 对不上，多半表头和数据错了位，"
+                   f"这页没拆；请用户打开核对、改好后重拆。用户确认这页本来就是不同的分组时，加 --keep-odd-sheets 重拆")
+    if kept:
+        out.append(f"{_names(kept)}的「{column}」取值和同一个表里其他 sheet 对不上，可能表头错位、分错了组，"
+                   f"发出去前请用户打开核对")
     if summary.get("groups") == 1 and not summary.get("stopped"):
         out.append(f"只拆出了 1 组：每一行的「{column}」都一样，可能选错了拆分字段，跟用户确认一下")
     return out

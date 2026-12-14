@@ -181,6 +181,7 @@ FALLBACK_CONFIG = {
     "renumber_seq": False,         # v3.2 通报表：拆完「序号」每组从 1 重新编号
     "group_totals": False,         # v3.2 通报表：每组重算合计行
     "keep_hidden": False,          # v3.0：隐藏的 sheet 和列也照样发出（默认不发 sheet、清空列）
+    "skip_odd_sheets": True,       # 2026-12：分组取值和同一个表其他 sheet 对不上（多半表头错位）的页先不拆
     "auto_open_output": True,
     # ── 文件加密分发（v2.6 起 PDF，v2.10 起也收 Word/Excel/PPT；键名沿用 pdf_*）──
     "ui_mode": "excel",
@@ -1132,6 +1133,7 @@ class App(_RootBase):
         self._keep_formula_var = ctk.BooleanVar(value=self.cfg.get("keep_formulas", False))
         self._auto_open_var = ctk.BooleanVar(value=self.cfg.get("auto_open_output", True))
         self._keep_hidden_var = ctk.BooleanVar(value=self.cfg.get("keep_hidden", False))
+        self._skip_odd_var = ctk.BooleanVar(value=self.cfg.get("skip_odd_sheets", True))
         ctk.CTkCheckBox(opts, text="精确匹配", variable=self._exact_var).grid(row=0, column=0, padx=8, pady=4)
         ctk.CTkCheckBox(opts, text="跨文件合并汇总", variable=self._merge_var).grid(row=0, column=1, padx=8, pady=4)
         ctk.CTkCheckBox(opts, text="完成后打开输出", variable=self._auto_open_var).grid(row=0, column=2, padx=8, pady=4)
@@ -1143,11 +1145,16 @@ class App(_RootBase):
             opts, text="保留公式（收件人可见计算过程，仅同行公式，需选「标准」速度）",
             variable=self._keep_formula_var)
         self._keep_formula_box.grid(row=1, column=0, columnspan=4, padx=8, pady=(0, 4), sticky="w")
+        # 2026-12：表头和数据错位的页，分组列读到的是人名等别的列，照拆会多出一堆错的分组和 ZIP；
+        # 真分组照样拿不到这页，所以默认不拆、只提醒（每页只放一个分组的表不会被误判，见 core._odd_sheets）
+        ctk.CTkCheckBox(opts, text="分组对不上的 sheet 先不拆，只提醒（多半是表头和数据错了位）",
+                        variable=self._skip_odd_var).grid(
+            row=2, column=0, columnspan=4, padx=8, pady=(0, 4), sticky="w")
         ctk.CTkLabel(opts, text="提示：「跨文件合并汇总」把各表的同名 sheet 按列名合到一起（列顺序不同也对得上），"
                                 "所有结果留在内存里最后统一写盘，宽表 + 大批量时明显更吃内存；默认的「按原表各自拆分」更稳。",
                      font=ctk.CTkFont(size=11), text_color=C_MUTED,
                      wraplength=560, justify="left").grid(
-            row=2, column=0, columnspan=4, padx=8, pady=(0, 6), sticky="w")
+            row=3, column=0, columnspan=4, padx=8, pady=(0, 6), sticky="w")
 
         self._on_header_mode(self._header_seg.get())
         return f
@@ -2414,6 +2421,10 @@ class App(_RootBase):
                                          font=ctk.CTkFont(size=12, weight="bold"),
                                          text_color=C_OK, anchor="w", justify="left")
         self._summary_lbl.grid(row=0, column=0, padx=14, pady=8, sticky="w")
+        # 摘要行跟着横幅宽度折行：长的一行（比如点名表头错位的 sheet）不会被截掉
+        self._summary_banner.bind("<Configure>", lambda e: self._summary_lbl.configure(
+            wraplength=max(240, int((e.width - 40) / ctk.ScalingTracker.get_widget_scaling(self._summary_lbl)))),
+            add=True)
         # 跑完后的小提示：这次的设置存成方案，下个月一键套用（v3.0）
         self._recipe_tip = ctk.CTkFrame(self._body, fg_color="transparent")
         self._recipe_tip.grid(row=2, column=0, padx=4, pady=(0, 6), sticky="w")
@@ -2576,7 +2587,8 @@ class App(_RootBase):
                 if has(k):
                     var.set(", ".join(st[k]))
             for k, var in (("make_zip", self._zip_var), ("merge_across_files", self._merge_var),
-                           ("exact_match", self._exact_var), ("keep_hidden", self._keep_hidden_var)):
+                           ("exact_match", self._exact_var), ("keep_hidden", self._keep_hidden_var),
+                           ("skip_odd_sheets", self._skip_odd_var)):
                 if has(k):
                     var.set(st[k])
             if has("preserve_format"):
@@ -3164,6 +3176,7 @@ class App(_RootBase):
             "preserve_format": self._preserve_var.get(),
             "keep_formulas": self._keep_formula_var.get(),
             "keep_hidden": self._keep_hidden_var.get(),
+            "skip_odd_sheets": self._skip_odd_var.get(),
             "auto_open_output": self._auto_open_var.get(),
         }
 
@@ -3621,6 +3634,20 @@ class App(_RootBase):
                         t += f"；{s['unaligned']} 个 sheet 列名大半对不上，单独放进了「sheet 名_2」"
                         has_warn = True
                     lines.append(t)
+                # 2026-12：某页分组取值和同一个表里其他 sheet 对不上（多半表头错位）。默认没拆，关掉开关时照拆
+                odd_skipped = s.get("odd_skipped") or []
+                odd_kept = [x for x in s.get("odd_sheets") or [] if x not in odd_skipped]
+
+                def _sheets(xs):
+                    return "、".join("「" + x.rsplit("·", 1)[-1] + "」" for x in xs[:3]) + ("等" if len(xs) > 3 else "")
+                if odd_skipped:
+                    lines.append(f"⚠ {_sheets(odd_skipped)}和同一个表其他 sheet 的分组对不上，多半表头错位，"
+                                 f"这页没拆；改好后重拆（详见「处理详情」）")
+                    has_warn = True
+                if odd_kept:
+                    lines.append(f"⚠ {_sheets(odd_kept)}和同一个表其他 sheet 的分组对不上，可能表头错位，"
+                                 f"发出去前请核对（详见「处理详情」）")
+                    has_warn = True
                 if s.get("groups") == 1 and not s.get("stopped") and not self._split_list(self._selvals_var.get()):
                     lines.append("⚠ 只拆出 1 组：每一行的拆分字段都一样，可能选错了字段")
                     has_warn = True

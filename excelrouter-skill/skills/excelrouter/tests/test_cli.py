@@ -595,3 +595,37 @@ def test_recipe_mode_mismatch_and_broken_file(two_books, tmp_path):
     bad.write_text("{", encoding="utf-8")
     code, obj, _ = _run("er_split.py", "--input", inp, "--output", out, "--recipe", str(bad))
     assert code == 1 and "方案用不了" in obj["error"]
+
+
+def _shifted_book(path):
+    """「服开手宽」表头写「工号、姓名、分公司、网格」，数据却是「工号、分公司、网格、姓名」（2026-12 真实案例）。"""
+    grids = ["东区", "港口", "南区", "石岐区", "五桂山", "西区"]
+    people = [(f"Z{i:03d}", f"员工{i}", grids[i % 6]) for i in range(12)]
+    wb = openpyxl.Workbook()
+    for title in ("发放汇总", "考核"):
+        ws = wb.create_sheet(title)
+        ws.append(["工号", "姓名", "分公司", "网格", "金额"])
+        for gh, name, grid in people:
+            ws.append([gh, name, "城区分公司", grid, 100])
+    bad = wb.create_sheet("服开手宽")
+    bad.append(["工号", "姓名", "分公司", "网格", "金额"])
+    for gh, name, grid in people:
+        bad.append([gh, "城区分公司", grid, name, 5])
+    del wb["Sheet"]
+    wb.save(path)
+
+
+def test_split_odd_sheet_skipped_and_keep_flag(tmp_path):
+    """表头错位的页：新内核默认不拆、warnings 点名；--keep-odd-sheets 照拆。vendor 内核同步前只验开关能用。"""
+    src = tmp_path / "结算.xlsx"
+    _shifted_book(src)
+    rc, obj, stderr = _run("er_split.py", "--input", str(src), "--by", "网格", "--no-zip",
+                           "--output", str(tmp_path / "a"))
+    assert rc == 0, stderr
+    if "odd_skipped" in obj["summary"]:
+        assert obj["summary"]["groups"] == 6 and obj["summary"]["odd_skipped"] == ["结算.xlsx·服开手宽"]
+        assert any("服开手宽" in w and "--keep-odd-sheets" in w for w in obj["warnings"])
+    rc, obj, stderr = _run("er_split.py", "--input", str(src), "--by", "网格", "--no-zip", "--keep-odd-sheets",
+                           "--output", str(tmp_path / "b"))
+    assert rc == 0, stderr
+    assert obj["summary"]["groups"] == 18
