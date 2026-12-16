@@ -176,7 +176,7 @@ jobs:
           foreach ($f in $files) {
             $ok = $false
             for ($i = 1; $i -le 4; $i++) {
-              $resp = curl.exe -s -S --fail-with-body --connect-timeout 30 --max-time 600 --speed-limit 10000 --speed-time 60 `
+              $resp = curl.exe -s -S --fail-with-body --connect-timeout 30 --max-time 1800 --speed-limit 1000 --speed-time 300 `
                 -F "access_token=$env:GITEE_TOKEN" `
                 -F "file=@$f" `
                 "https://gitee.com/api/v5/repos/Marsandsea/Excelrouter/releases/$releaseId/attach_files"

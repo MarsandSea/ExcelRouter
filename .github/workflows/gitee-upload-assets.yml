@@ -60,8 +60,9 @@ jobs:
             ok=""
             for i in 1 2 3 4 5; do
               # access_token 必须排在 file 前面，原因见 release.yml 的同名步骤
-              # 不设超时的话连接半死时会一直挂着（第一次补传就挂了 20 分钟）
-              if curl -sS --fail-with-body --connect-timeout 30 --max-time 600 --speed-limit 10000 --speed-time 60 \
+              # 正常一个 30MB 的包也要传 7~10 分钟（v3.2.2 实测），超时给 30 分钟；
+              # 5 分钟平均不到 1KB/s 才算卡死
+              if curl -sS --fail-with-body --connect-timeout 30 --max-time 1800 --speed-limit 1000 --speed-time 300 \
                    -F "access_token=$GITEE_TOKEN" -F "file=@$f" \
                    "$API/releases/$rid/attach_files" >/dev/null; then
                 ok=1; break
