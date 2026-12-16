@@ -105,6 +105,8 @@ Gitee 上传（`continue-on-error`）会**静默失败**。清理用 Actions 页
 用 Actions 页的「补传 Gitee 发行版附件」（`gitee-upload-assets.yml`，只手动触发，填 tag）：
 从 GitHub 发行版下载三件再传 Gitee，已有的跳过。别重跑整个 release.yml——它会再建一次 Gitee 发行版，
 同名已存在就失败，上传步骤被跳过。
+补传默认用 **Windows 打包机**：v3.3.0 补传时 Linux 打包机传 Gitee 30 分钟传不完一个包（重试 5 次全超时），
+换 Windows 打包机后三件 50 分钟传完。一个 30MB 的包正常也要传 7~25 分钟，别把超时改短。
 
 **不用记着去清**：`gitee-quota.yml` 会在 Windows 发版、麒麟发布、真删清理之后各跑一次，
 统计全部附件用量（按 1000MB 保守算）。**剩余不到 300MB**（放不下下一个完整版本）时，
