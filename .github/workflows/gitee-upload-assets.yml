@@ -18,13 +18,21 @@ on:
       tag:
         description: "版本标签，例如 v3.3.0"
         required: true
+      runner:
+        description: "用哪种打包机传（以前发版成功都是 Windows 打包机传的；Linux 打包机 v3.3.0 补传时慢到 30 分钟传不完一个包）"
+        type: choice
+        options: [windows-latest, ubuntu-latest]
+        default: windows-latest
 
 permissions:
   contents: read
 
 jobs:
   upload:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: 从 GitHub 发行版下载附件
         env:
@@ -58,17 +66,18 @@ jobs:
               echo "已存在，跳过：$name"; continue
             fi
             ok=""
-            for i in 1 2 3 4 5; do
+            for i in 1 2 3; do
               # access_token 必须排在 file 前面，原因见 release.yml 的同名步骤
               # 正常一个 30MB 的包也要传 7~10 分钟（v3.2.2 实测），超时给 30 分钟；
               # 5 分钟平均不到 1KB/s 才算卡死
               if curl -sS --fail-with-body --connect-timeout 30 --max-time 1800 --speed-limit 1000 --speed-time 300 \
+                   -o /dev/null -w '传了 %{size_upload} 字节，平均 %{speed_upload} 字节/秒，HTTP %{http_code}\n' \
                    -F "access_token=$GITEE_TOKEN" -F "file=@$f" \
-                   "$API/releases/$rid/attach_files" >/dev/null; then
+                   "$API/releases/$rid/attach_files"; then
                 ok=1; break
               fi
               echo "第 $i 次上传 $name 失败，30 秒后重试"; sleep 30
             done
-            [ -n "$ok" ] || { echo "::error::$name 传了 5 次都没成功"; exit 1; }
+            [ -n "$ok" ] || { echo "::error::$name 传了 3 次都没成功"; exit 1; }
             echo "已上传：$name"
           done
